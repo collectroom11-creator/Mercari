@@ -45,7 +45,8 @@ async function reload() {
   renderTags();
   renderTabs();
   // 입력 중인 칸이 있으면 다시 그리지 않는다(Claude 진행 알림으로 새로고침될 때 입력이 날아가지 않게).
-  if (!detailEl.contains(document.activeElement)) renderDetail();
+  // 단, 보고 있던 탭이 사라졌으면(업로드 완료 등) 입력 중이어도 다시 그린다 - 안 그러면 없는 제품이 남아 보인다.
+  if (!detailEl.contains(document.activeElement) || detailEl.dataset.tabId !== String(activeId)) renderDetail();
   renderActions();
   // 제품명이 없는 탭이 새로 생기면 한 번 자동으로 Claude에게 제품명을 받는다.
   const needNames = state.tabs.some((t) => !t.folder && !t.nameTried);
@@ -67,6 +68,14 @@ function renderJob() {
   box.innerHTML = "";
   if (j.running) box.appendChild(el("span", "spin"));
   box.appendChild(el("span", "", j.running ? j.message : j.error || j.message));
+  if (j.running && j.cancellable) {
+    const stop = el("button", "stop", "중지");
+    stop.addEventListener("click", () => {
+      stop.disabled = true;
+      api.cancelUpload();
+    });
+    box.appendChild(stop);
+  }
   if (!j.running) {
     const x = el("button", "x", "✕");
     x.addEventListener("click", () => {
@@ -96,6 +105,7 @@ function renderTabs() {
   document.getElementById("tabCount").textContent = `${state.tabs.length}개`;
   tabListEl.innerHTML = "";
   if (state.unsorted.length) tabListEl.appendChild(unsortedRow());
+  if (!state.tabs.length) tabListEl.appendChild(el("div", "tabs-empty", "업로드전 제품이 없어요"));
   for (const t of state.tabs) {
     const row = el("div", "tab" + (t.id === activeId ? " active" : "") + (checked.has(t.id) ? " checked" : ""));
     // 사진 모서리 동그라미를 누르면 선택/해제(탭을 여는 클릭과 따로).
@@ -375,6 +385,7 @@ function miniDrop(title, hint, onFiles) {
 
 function renderDetail() {
   detailEl.innerHTML = "";
+  detailEl.dataset.tabId = String(activeId);
   if (activeId === UNSORTED) return renderUnsorted();
   const t = state.tabs.find((x) => x.id === activeId);
   if (!t) {

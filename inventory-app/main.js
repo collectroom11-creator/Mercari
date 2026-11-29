@@ -1199,12 +1199,25 @@ ipcMain.handle("files-ps-fit", () => {
 // 후루츠에 올라가면 재고앱에서 판매중으로, 두 곳 다 끝나면 폴더를 업로드 완료로 옮기고 탭을 닫는다.
 const PLATFORM_LABEL = { fruits: "후루츠", insta: "인스타" };
 
+// 업로드 중지 버튼용. 업로드가 도는 동안만 값이 있다.
+let uploadAbort = null;
+ipcMain.handle("files-cancel-upload", () => {
+  if (!uploadAbort) return false;
+  uploadAbort.abort();
+  setJob({ message: "중지하는 중…" });
+  return true;
+});
+
 ipcMain.handle("files-upload", (event, ids, platforms) => {
   const items = selectedTabs(ids);
   for (const i of items) {
     const listing = uploadFiles.readListing(folderDir(i), i.uploadFolder);
     if (!listing.hasTxt) throw new Error(`설명 글(txt)이 없어요: ${i.uploadFolder}`);
   }
+  if (sortJob && sortJob.running) throw new Error("다른 작업이 진행 중이에요. 끝나고 다시 눌러주세요.");
+  const abort = new AbortController();
+  uploadAbort = abort;
+  setJob({ cancellable: true });
   return startTask("업로드 준비 중…", async () => {
     // 작업 목록: 제품마다 고른 플랫폼 순서대로. 이미 올린 건 뺀다.
     const tasks = [];
@@ -1245,6 +1258,7 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
         }
       }
       if (!tasks.length) return skipped.join(", ") || "올릴 게 없어요.";
+      if (abort.signal.aborted) throw new Error("업로드를 중지했어요. 아직 아무것도 안 올렸어요.");
 
       // 크롬이 꺼져 있으면 Claude가 크롬을 못 쓴다 - 뒤에서 켜두고, 앱이 켠 거면 끝나고 다시 끈다.
       chromeWasRunning = await isChromeRunning();
@@ -1257,6 +1271,11 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
         schema: listingUpload.BATCH_SCHEMA,
         chrome: true,
         timeoutMs: (10 + tasks.length * 10) * 60 * 1000,
+        signal: abort.signal,
+      }).catch((e) => {
+        // 중간에 멈추면 어디까지 올라갔는지 Claude가 알려주지 못한다.
+        if (e.aborted) throw new Error("업로드를 중지했어요. 멈추기 전에 올라간 게 있을 수 있으니 후루츠·인스타를 확인해주세요.");
+        throw e;
       });
 
       const done = [];
@@ -1276,6 +1295,8 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
         .filter(Boolean)
         .join(" · ");
     } finally {
+      if (uploadAbort === abort) uploadAbort = null;
+      setJob({ cancellable: false });
       fs.rmSync(runDir, { recursive: true, force: true });
       if (chromeWasRunning === false) execFile("/usr/bin/osascript", ["-e", 'tell application "Google Chrome" to quit'], () => {});
     }

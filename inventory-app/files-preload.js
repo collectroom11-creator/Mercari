@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("files", {
   psFit: () => ipcRenderer.invoke("files-ps-fit"),
   psSaveAll: () => ipcRenderer.invoke("files-ps-saveall"),
   upload: (ids, platforms) => ipcRenderer.invoke("files-upload", ids, platforms),
+  cancelUpload: () => ipcRenderer.invoke("files-cancel-upload"),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   pathForFile: (file) => webUtils.getPathForFile(file),
   onChanged: (cb) => ipcRenderer.on("files-changed", () => cb()),

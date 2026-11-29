@@ -31,7 +31,8 @@ function readToken() {
 
 // chrome: true면 사용자의 크롬(Claude in Chrome)을 쓸 수 있게 한다. 크롬 연결은 1년짜리 토큰
 // (추론 권한만 있음)으로는 꺼지기 때문에, 이때는 토큰 대신 터미널 로그인(claude auth login)을 쓴다.
-function runClaude({ prompt, cwd, schema, model = "sonnet", timeoutMs = 10 * 60 * 1000, chrome = false }) {
+// signal(AbortController.signal)을 주면 중간에 멈출 수 있다 - 멈추면 "중지" 오류로 끝난다.
+function runClaude({ prompt, cwd, schema, model = "sonnet", timeoutMs = 10 * 60 * 1000, chrome = false, signal = null }) {
   const bin = findClaude();
   if (!bin) return Promise.reject(new Error("claude 프로그램을 찾을 수 없어요."));
   const args = [
@@ -61,12 +62,23 @@ function runClaude({ prompt, cwd, schema, model = "sonnet", timeoutMs = 10 * 60 
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
     const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
+    let aborted = false;
+    const onAbort = () => {
+      aborted = true;
+      child.kill("SIGTERM");
+    };
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
     child.on("error", (e) => {
       clearTimeout(timer);
       reject(e);
     });
     child.on("close", () => {
       clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+      if (aborted) return reject(Object.assign(new Error("중지했어요."), { aborted: true }));
       let res;
       try {
         res = JSON.parse(out);
