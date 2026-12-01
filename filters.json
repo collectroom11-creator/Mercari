@@ -203,6 +203,10 @@
     {
       "name": "5351 POUR LES HOMMES",
       "priceMax": 30000
+    },
+    {
+      "name": "All Saints",
+      "priceMax": 30000
     }
   ],
   "excludeKeywords": [
