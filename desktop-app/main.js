@@ -123,18 +123,39 @@ async function pollAlerts() {
   }
 }
 
-async function markManyRead(ids) {
-  // 상태가 이제 Redis에 저장돼서(디스코드 반응 아님) 레이트리밋이 없다 -
-  // 배치/텀 없이 한 번에 다 보내도 된다.
-  await Promise.all(
-    ids.map((id) =>
-      fetchJson(`${API_BASE}/api/toggle`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messageId: id, kind: "read", on: true }),
-      }).catch(() => {})
-    )
+// 읽음 처리. 예전엔 알림 수만큼(메시지 하나에 상품이 여러 개라 같은 id가 중복으로)
+// 수백 개 요청을 한꺼번에 보내고 실패는 조용히 무시해서, 일부가 안 읽음으로 남아
+// "다 봤는데 또 200개, 또 13개"가 떴다. 이제 id를 중복 없이 몇 개씩 나눠 보내고,
+// 실패한 건 다시 보낸다.
+const MARK_READ_CONCURRENCY = 5;
+const MARK_READ_RETRIES = 3;
+
+function markOneRead(id) {
+  return fetchJson(`${API_BASE}/api/toggle`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messageId: id, kind: "read", on: true }),
+  }).then(
+    (r) => !!(r && r.ok),
+    () => false
   );
+}
+
+async function markManyRead(ids) {
+  let pending = [...new Set(ids)];
+  for (let attempt = 0; attempt < MARK_READ_RETRIES && pending.length; attempt++) {
+    const failed = [];
+    for (let i = 0; i < pending.length; i += MARK_READ_CONCURRENCY) {
+      const chunk = pending.slice(i, i + MARK_READ_CONCURRENCY);
+      const results = await Promise.all(chunk.map(markOneRead));
+      chunk.forEach((id, k) => {
+        if (!results[k]) failed.push(id);
+      });
+    }
+    pending = failed;
+    if (pending.length) await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (pending.length) console.error(`읽음 처리 실패 ${pending.length}개`);
 }
 
 function createBadgeRenderer() {
