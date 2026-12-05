@@ -722,8 +722,13 @@ pageRenderers["page-search"] = async () => {
 
 // ---- 메루카리 필터 ----
 let filterDraft = null;
+// 마지막으로 불러오거나 저장한 필터(JSON 문자열). 초안이 이것과 다르면 저장 안 한 변경이 있는 것.
+let filterSavedJson = null;
+const hasUnsavedFilters = () => filterDraft && JSON.stringify(filterDraft) !== filterSavedJson;
 
 async function loadFilterPage() {
+  // 저장 안 한 변경이 있으면 GitHub에서 다시 읽지 않는다 - 다른 메뉴를 다녀와도 추가한 게 남게.
+  if (hasUnsavedFilters()) return renderFilterPage(`<div class="inline-error">저장 안 한 변경이 있어요 - 저장을 눌러야 반영돼요</div>`);
   const page = document.getElementById("page-filters");
   page.innerHTML = `<div class="page-card">GitHub에서 최신 필터를 불러오는 중...</div>`;
   const r = await window.api.getFilters();
@@ -732,6 +737,7 @@ async function loadFilterPage() {
     return;
   }
   filterDraft = structuredClone(r.filters);
+  filterSavedJson = JSON.stringify(filterDraft);
   renderFilterPage();
 }
 
@@ -883,7 +889,9 @@ document.getElementById("filterSaveBtn").addEventListener("click", async () => {
       if (!words.length) delete toSave.brandExcludeKeywords[brand];
     }
     setFilterMsg("저장 중...", true);
+    const savingJson = JSON.stringify(filterDraft);
     const r = await window.api.saveFilters(toSave);
+    if (r.ok) filterSavedJson = savingJson;
     if (r.ok && r.unchanged) return setFilterMsg("바뀐 내용이 없어요", true);
     if (r.ok) return setFilterMsg("저장됐어요. 1분 안에 알림에 반영돼요", true);
   setFilterMsg(r.errors ? r.errors.join(" / ") : `저장 실패: ${r.error}`, false);
