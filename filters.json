@@ -219,6 +219,10 @@
     {
       "name": "whoop-de-doo",
       "priceMax": 30000
+    },
+    {
+      "name": "alfredoBANNISTER",
+      "priceMax": 30000
     }
   ],
   "excludeKeywords": [
