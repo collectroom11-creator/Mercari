@@ -97,3 +97,19 @@ test("parseWishlistLink: /item/ 주소로 온 Shops 상품도 id를 읽는다", 
   assert.equal(parseWishlistLink("https://jp.mercari.com/shops/product/2JY8zPhymbmYCVezUjFaxq"), "2JY8zPhymbmYCVezUjFaxq");
   assert.equal(parseWishlistLink("https://example.com/item/abc"), null);
 });
+
+test("expireSoldItems: 품절된 지 3일 지난 상품 id만 돌려주고, 품절 시각이 없으면 채운다", () => {
+  const { expireSoldItems } = require("../wishlist-files");
+  const now = Date.parse("2026-12-05T00:00:00Z");
+  const items = {
+    old: { soldOut: true, soldAt: "2026-12-01T00:00:00Z" },
+    recent: { soldOut: true, soldAt: "2026-12-03T00:00:00Z" },
+    onSale: { soldOut: false, checkedAt: "2026-11-01T00:00:00Z" },
+    legacyOld: { soldOut: true, checkedAt: "2026-11-20T00:00:00Z" },
+    legacyNoDate: { soldOut: true },
+  };
+  assert.deepEqual(expireSoldItems(items, now).sort(), ["legacyOld", "old"]);
+  assert.equal(items.legacyOld.soldAt, "2026-11-20T00:00:00Z");
+  assert.equal(items.legacyNoDate.soldAt, new Date(now).toISOString());
+  assert.equal(items.onSale.soldAt, undefined);
+});

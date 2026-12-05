@@ -11,7 +11,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseWishlistHtml } = require("./wishlist");
 const { fetchMercariItem } = require("./mercari-fetch");
-const { loadManual, appendDrop, mergeWishlist, loadHidden, mercariItemUrl } = require("./wishlist-files");
+const {
+  loadManual, appendDrop, mergeWishlist, loadHidden, mercariItemUrl, expireSoldItems, removeManual, hideItem,
+} = require("./wishlist-files");
 
 const DATA_DIR = path.join(app.getPath("appData"), "inventory-app");
 const STATE_FILE = path.join(DATA_DIR, "wishlist-watch.json");
@@ -125,6 +127,7 @@ async function run() {
     }
     if (mercari.deleted) {
       item.soldOut = true;
+      item.soldAt = new Date().toISOString();
       item.deleted = true;
       log(`삭제된 상품: ${id} ${item.title || ""}`);
       continue;
@@ -134,6 +137,7 @@ async function run() {
     if (mercari.imageUrl) item.imageUrl = mercari.imageUrl;
     if (mercari.soldOut) {
       item.soldOut = true;
+      item.soldAt = new Date().toISOString();
       log(`품절: ${id} ${mercari.title}`);
       continue;
     }
@@ -156,6 +160,15 @@ async function run() {
     }
     item.lastPrice = price;
     item.checkedAt = new Date().toISOString();
+  }
+
+  // 팔린 지 3일 지난 상품은 찜에서 지운다. 앱에서 삭제한 것과 똑같이 숨김 처리해서
+  // 켄즈포스트 관심상품에 남아 있어도 다시 들어오지 않게 한다.
+  for (const id of expireSoldItems(state.items)) {
+    removeManual(MANUAL_FILE, id);
+    hideItem(HIDDEN_FILE, id);
+    log(`품절 3일 지나 찜에서 삭제: ${id} ${state.items[id].title || ""}`);
+    delete state.items[id];
   }
 
   state.lastRunAt = new Date().toISOString();

@@ -96,5 +96,19 @@ function mergeWishlist(stateItems, kenzList, manualIds, hiddenIds = []) {
   return items;
 }
 
+// 팔린(또는 삭제된) 상품은 품절 확인 후 3일 지나면 찜 목록에서 지운다. 지울 id를 돌려준다.
+// soldAt이 없는 예전 기록은 마지막으로 판매중이던 시각(checkedAt)을, 그것도 없으면 지금을 넣어 둔다.
+const SOLD_KEEP_MS = 3 * 24 * 60 * 60 * 1000;
+function expireSoldItems(items, now = Date.now()) {
+  const expired = [];
+  for (const [id, item] of Object.entries(items)) {
+    if (!item.soldOut) continue;
+    if (!item.soldAt) item.soldAt = item.checkedAt || new Date(now).toISOString();
+    if (now - Date.parse(item.soldAt) >= SOLD_KEEP_MS) expired.push(id);
+  }
+  return expired;
+}
+
 module.exports = {
+  expireSoldItems,
   mercariItemUrl, parseWishlistLink, loadManual, addManual, removeManual, appendDrop, loadDrops, mergeWishlist, loadHidden, hideItem };
