@@ -207,6 +207,18 @@
     {
       "name": "All Saints",
       "priceMax": 30000
+    },
+    {
+      "name": "DIET BUTCHER SLIM SKIN",
+      "priceMax": 30000
+    },
+    {
+      "name": "PIERRE HARDY",
+      "priceMax": 30000
+    },
+    {
+      "name": "whoop-de-doo",
+      "priceMax": 30000
     }
   ],
   "excludeKeywords": [
