@@ -19,7 +19,7 @@ const { addItem, updateItem, listItems, deleteItem, loadItems } = require("./sto
 const { loadSettings, saveSettings } = require("./settings");
 const { fetchMercariItem } = require("./mercari-fetch");
 const { computeShopStats, computeMonthlySales } = require("./stats");
-const { computeDiscountAlerts, discountedPrice } = require("./discounts");
+const { computeAgeAlerts } = require("./age-alerts");
 const { ledgerGet, ledgerSet, importLedgerBackup, exportLedgerBackup } = require("./ledger-store");
 const { parseWishlistLink, loadManual, addManual, removeManual, loadDrops, loadHidden, hideItem } = require("./wishlist-files");
 const { loadBrandNames, matchBrand, validateFilters } = require("./filters");
@@ -358,7 +358,7 @@ const REPO_DIR = path.join(__dirname, "..");
 const FACETS_BRANDS_FILE = path.join(REPO_DIR, "facets", "brands.json");
 
 function loadAlertsState() {
-  const empty = { dismissedDiscounts: {}, ackedDrops: [] };
+  const empty = { seenAges: {}, ackedDrops: [] };
   if (!fs.existsSync(ALERTS_STATE_FILE)) return empty;
   return { ...empty, ...JSON.parse(fs.readFileSync(ALERTS_STATE_FILE, "utf-8")) };
 }
@@ -381,18 +381,14 @@ ipcMain.handle("get-alerts", () => {
   const state = loadAlertsState();
   const acked = new Set(state.ackedDrops);
   return {
-    discounts: computeDiscountAlerts(listItems(DB_FILE), state.dismissedDiscounts),
+    ages: computeAgeAlerts(listItems(DB_FILE), state.seenAges),
     drops: loadDrops(WISHLIST_DROPS_FILE).filter((d) => !acked.has(d.dropId)).reverse(),
   };
 });
-ipcMain.handle("apply-discount", (event, id, pct) => {
-  const item = listItems(DB_FILE).find((i) => i.id === id);
-  if (!item || !item.listedPrice) return null;
-  return updateItem(DB_FILE, id, { listPrice: discountedPrice(item.listedPrice, pct), listPriceEdited: true });
-});
-ipcMain.handle("dismiss-discount", (event, id, pct) => {
+// 알림창을 닫으면 그때 보여준 "업로드 며칠째" 알림을 본 것으로 저장한다.
+ipcMain.handle("seen-ages", (event, list) => {
   const state = loadAlertsState();
-  state.dismissedDiscounts[id] = pct;
+  for (const { id, step } of list || []) state.seenAges[id] = Math.max(state.seenAges[id] || 0, step);
   saveAlertsState(state);
 });
 ipcMain.handle("ack-drop", (event, dropId) => {

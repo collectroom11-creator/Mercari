@@ -22,12 +22,10 @@ const INTL_SHIPPING_JPY = 500;
 // 켄즈포스트 수수료는 매입가/등급과 무관하게 고정 300엔.
 const FEE_JPY = 300;
 
-// 엔화 제품가 구간별로 최소 마진율을 다르게 적용한다: 5천엔 미만 60%, 5천~1만엔 50%,
-// 1만엔 이상 40%. 저가 상품은 %로는 커도 절대 금액이 작아서 마진율을 더 높게 잡는다.
+// 권장 마진율은 가격대와 상관없이 50%로 통일(2026-12-05). 예전엔 5천엔 미만 60%,
+// 1만엔 이상 40%로 나눴지만 비싼 상품이 안 팔릴 때 묶이는 돈이 커서 40%는 너무 얇았다.
 function getTieredMarginRate(jpyPrice) {
-  if (jpyPrice >= 10000) return 0.4;
-  if (jpyPrice >= 5000) return 0.5;
-  return 0.6;
+  return 0.5;
 }
 
 function computeTieredSalePrice(costKrw, jpyPrice) {

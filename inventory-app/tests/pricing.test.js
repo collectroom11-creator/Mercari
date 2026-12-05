@@ -59,27 +59,13 @@ test("computeCostKrw: feeJpy를 안 주면 0으로 취급해 이전과 동일하
   );
 });
 
-test("getTieredMarginRate: 엔화 제품가 구간별 마진율", () => {
-  assert.equal(getTieredMarginRate(4999), 0.6); // 5천엔 미만
-  assert.equal(getTieredMarginRate(5000), 0.5); // 5천~1만엔
-  assert.equal(getTieredMarginRate(9999), 0.5);
-  assert.equal(getTieredMarginRate(10000), 0.4); // 1만엔 이상
-  assert.equal(getTieredMarginRate(20000), 0.4);
+test("getTieredMarginRate: 가격대와 상관없이 50%", () => {
+  for (const jpy of [1000, 4999, 5000, 9999, 10000, 20000]) assert.equal(getTieredMarginRate(jpy), 0.5);
 });
 
-test("computeTieredSalePrice: 제품가 5천엔 미만이면 60% 마진율", () => {
-  // 60000 / 0.4 = 150000
-  assert.deepEqual(computeTieredSalePrice(60000, 3000), { rate: 0.6, price: 150000 });
-});
-
-test("computeTieredSalePrice: 제품가 5천~1만엔이면 50% 마진율", () => {
-  // 100000 / 0.5 = 200000
-  assert.deepEqual(computeTieredSalePrice(100000, 7000), { rate: 0.5, price: 200000 });
-});
-
-test("computeTieredSalePrice: 제품가 1만엔 이상이면 40% 마진율", () => {
-  // 200000 / 0.6 = 333333.33 -> 333333
-  assert.deepEqual(computeTieredSalePrice(200000, 15000), { rate: 0.4, price: 333333 });
+test("computeTieredSalePrice: 원가의 2배", () => {
+  assert.deepEqual(computeTieredSalePrice(60000, 3000), { rate: 0.5, price: 120000 });
+  assert.deepEqual(computeTieredSalePrice(200000, 15000), { rate: 0.5, price: 400000 });
 });
 
 const { parseItemHtml } = require("../pricing");

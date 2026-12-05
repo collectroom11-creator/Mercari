@@ -144,12 +144,10 @@ urlInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") handleAddFromUrl();
 });
 
-// 엔화 제품가 구간별로 최소 마진율을 다르게 적용한다(pricing.js의 getTieredMarginRate와
+// 권장 마진율 50% 통일(pricing.js의 getTieredMarginRate와
 // 동일한 로직) - 렌더러는 메인 프로세스 모듈을 require할 수 없어서 그대로 복제해둔다.
 function getTieredMarginRate(jpyPrice) {
-  if (jpyPrice >= 10000) return 0.4;
-  if (jpyPrice >= 5000) return 0.5;
-  return 0.6;
+  return 0.5;
 }
 
 function computeTieredSalePrice(costKrw, jpyPrice) {

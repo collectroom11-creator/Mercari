@@ -252,7 +252,9 @@ document.getElementById("ledgerExportBtn").addEventListener("click", async () =>
   result.textContent = r.ok ? `거래 ${r.transactionCount.toLocaleString()}건을 ${r.fileName}에 저장했어요` : `내보내기 실패: ${r.error}`;
 });
 
-// ---- 알림 팝업 (할인 필요 + 찜 가격 인하) ----
+// ---- 알림 팝업 (업로드 며칠째 + 찜 가격 인하) ----
+// 업로드 며칠째 알림: 알림창을 열었다 닫으면 사라진다(다음 단계가 되면 다시 뜸).
+// 찜 가격 인하 알림: '보기'를 누르면 사라진다.
 const alertsBtn = document.getElementById("alertsBtn");
 const alertsPopup = document.getElementById("alertsPopup");
 const alertsBadge = document.getElementById("alertsBadge");
@@ -271,26 +273,28 @@ function friendlyTime(iso) {
 const mercariUrl = (id) => (/^m\d+$/.test(id) ? `https://jp.mercari.com/item/${id}` : `https://jp.mercari.com/shops/product/${id}`);
 const kenzLink = (id) => `https://kenzpost.com/mercari/bid.s/${mercariUrl(id)}`;
 
+let shownAges = [];
+
 async function refreshAlerts() {
-  const { discounts, drops } = await window.api.getAlerts();
-  const count = discounts.length + drops.length;
+  const { ages, drops } = await window.api.getAlerts();
+  const count = ages.length + drops.length;
   alertsBadge.textContent = count;
   alertsBadge.hidden = count === 0;
   const tb = document.getElementById("toolbarAlertsBadge");
   tb.textContent = count;
   tb.hidden = count === 0;
+  // 열려 있는 동안 새로 뜬 것도 닫을 때 같이 본 것으로 처리한다.
+  if (!alertsPopup.hidden) shownAges = ages.map(({ id, step }) => ({ id, step }));
 
-  const discountRows = discounts.length
-    ? discounts.map((a) => `
+  const ageRows = ages.length
+    ? ages.map((a) => `
         <div class="alert-row">
           <div class="alert-main">
             <div class="alert-title">${escapeHtml(a.title)}</div>
-            <div class="alert-sub">업로드 ${a.weeks}주째 · ${won(a.listPrice)} → ${won(a.newPrice)}</div>
+            <div class="alert-sub">업로드 ${a.days}일째${a.listPrice ? ` · ${won(a.listPrice)}` : ""}</div>
           </div>
-          <button class="alert-action" data-discount="${a.id}" data-pct="${a.pct}">${a.pct}% 할인</button>
-          <button class="alert-close" data-dismiss="${a.id}" data-pct="${a.pct}" title="닫기">✕</button>
         </div>`).join("")
-    : `<div class="alerts-empty">할인이 필요한 상품이 없어요</div>`;
+    : `<div class="alerts-empty">새로 알려줄 상품이 없어요</div>`;
   const dropRows = drops.length
     ? drops.map((d) => `
         <div class="alert-row">
@@ -298,44 +302,44 @@ async function refreshAlerts() {
             <div class="alert-title">${escapeHtml(d.title)}</div>
             <div class="alert-sub">${yen(d.oldPrice)} → <b class="negative">${yen(d.newPrice)}</b></div>
           </div>
-          <button class="alert-action" data-open="${d.id}">보기</button>
-          <button class="alert-close" data-ack="${escapeHtml(d.dropId)}" title="확인">✕</button>
+          <button class="alert-action" data-open="${d.id}" data-ack="${escapeHtml(d.dropId)}">보기</button>
         </div>`).join("")
     : `<div class="alerts-empty">가격이 내려간 찜 상품이 없어요</div>`;
   alertsPopup.innerHTML = `
-    <div class="alerts-section-title">할인 필요</div>${discountRows}
+    <div class="alerts-section-title">업로드 후 안 팔린 상품</div>${ageRows}
     <div class="alerts-section-title">찜 상품 가격 인하</div>${dropRows}`;
 }
 
-document.getElementById("toolbarAlertsBtn").addEventListener("click", (e) => alertsBtn.onclickHandler(e));
-alertsBtn.onclickHandler = (e) => {
+function openAlerts() {
+  alertsPopup.hidden = false;
+  refreshAlerts();
+}
+async function closeAlerts() {
+  if (alertsPopup.hidden) return;
+  alertsPopup.hidden = true;
+  const seen = shownAges;
+  shownAges = [];
+  if (seen.length) {
+    await window.api.seenAges(seen);
+    refreshAlerts();
+  }
+}
+function toggleAlerts(e) {
   e.stopPropagation();
-  alertsPopup.hidden = !alertsPopup.hidden;
-  if (!alertsPopup.hidden) refreshAlerts();
-};
-alertsBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  alertsPopup.hidden = !alertsPopup.hidden;
-  if (!alertsPopup.hidden) refreshAlerts();
-});
+  if (alertsPopup.hidden) openAlerts();
+  else closeAlerts();
+}
+document.getElementById("toolbarAlertsBtn").addEventListener("click", toggleAlerts);
+alertsBtn.addEventListener("click", toggleAlerts);
 document.addEventListener("click", (e) => {
-  if (!alertsPopup.hidden && !alertsPopup.contains(e.target)) alertsPopup.hidden = true;
+  if (!alertsPopup.hidden && !alertsPopup.contains(e.target)) closeAlerts();
 });
 alertsPopup.addEventListener("click", async (e) => {
   e.stopPropagation();
   const b = e.target.closest("button");
-  if (!b) return;
-  if (b.dataset.discount) {
-    await window.api.applyDiscount(b.dataset.discount, Number(b.dataset.pct));
-    if (typeof renderList === "function") renderList();
-  } else if (b.dataset.dismiss) {
-    await window.api.dismissDiscount(b.dataset.dismiss, Number(b.dataset.pct));
-  } else if (b.dataset.open) {
-    window.api.openExternal(kenzLink(b.dataset.open));
-    return;
-  } else if (b.dataset.ack) {
-    await window.api.ackDrop(b.dataset.ack);
-  }
+  if (!b || !b.dataset.open) return;
+  window.api.openExternal(kenzLink(b.dataset.open));
+  await window.api.ackDrop(b.dataset.ack);
   refreshAlerts();
 });
 window.addEventListener("focus", refreshAlerts);
