@@ -97,6 +97,27 @@
     textarea.field { min-height: 70px; resize: vertical; line-height: 1.5; }
     .saved { font-size: 11px; color: var(--positive); opacity: 0; transition: opacity .3s; }
     .saved.show { opacity: 1; }
+    .fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+    .fcell { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--secondary); }
+    .fcell .field { padding: 5px 7px; }
+    .fmeas { margin-top: 4px; font-size: 11px; color: var(--secondary); }
+    .fform { display: flex; flex-direction: column; gap: 7px; }
+    .fform.locked { opacity: 0.4; pointer-events: none; }
+    .frow { display: flex; align-items: flex-start; gap: 8px; }
+    .frow .field { flex: 1; padding: 5px 7px; }
+    .flabel { flex: 0 0 46px; font-size: 11px; color: var(--secondary); padding-top: 4px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--control-bg); color: inherit; cursor: pointer; }
+    .chip:hover { border-color: var(--accent); }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chip-hint { font-size: 11px; color: var(--secondary); padding-top: 4px; }
+    .flogin { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-bottom: 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12px; }
+    .ferr { border: 1px solid var(--negative, #d33); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+    .ferr b { color: var(--negative, #d33); }
+    .ferr-at { font-size: 11px; color: var(--secondary); }
+    .ferr-btns { display: flex; gap: 6px; margin-top: 8px; }
+    .err-mark { color: var(--negative, #d33); font-weight: 600; }
+    .need-mark { color: var(--secondary); }
 
     /* 오른쪽: 선택한 제품에 쓰는 버튼 */
     .actions-col { border-left: 1px solid var(--separator); padding: 46px 14px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--group-bg); }

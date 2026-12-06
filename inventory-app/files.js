@@ -32,7 +32,18 @@ async function run(fn) {
   }
 }
 
+let fruitsTax = null;
+// 후루츠 로그인 상태: null = 확인 중, true/false. 앱(메인)이 기억하므로 처음 한 번만 실제로 확인한다.
+let fruitsOk = null;
+
 async function reload() {
+  if (!fruitsTax) fruitsTax = await api.fruitsTaxonomy();
+  api.fruitsStatus().then((v) => {
+    if (v !== fruitsOk) {
+      fruitsOk = v;
+      if (state) renderDetail();
+    }
+  });
   state = await api.list();
   const ids = new Set(state.tabs.map((t) => t.id));
   for (const id of [...checked]) if (!ids.has(id)) checked.delete(id);
@@ -46,7 +57,9 @@ async function reload() {
   renderTabs();
   // 입력 중인 칸이 있으면 다시 그리지 않는다(Claude 진행 알림으로 새로고침될 때 입력이 날아가지 않게).
   // 단, 보고 있던 탭이 사라졌으면(업로드 완료 등) 입력 중이어도 다시 그린다 - 안 그러면 없는 제품이 남아 보인다.
-  if (!detailEl.contains(document.activeElement) || detailEl.dataset.tabId !== String(activeId)) renderDetail();
+  // 버튼(선택 칩 등)은 입력 중이 아니므로 다시 그린다.
+  const typing = detailEl.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!typing || detailEl.dataset.tabId !== String(activeId)) renderDetail();
   renderActions();
   // 제품명이 없는 탭이 새로 생기면 한 번 자동으로 Claude에게 제품명을 받는다.
   const needNames = state.tabs.some((t) => !t.folder && !t.nameTried);
@@ -129,6 +142,8 @@ function renderTabs() {
     // 업로드를 마친 플랫폼만 표시한다(후루츠만 올리고 인스타가 남은 경우 등).
     if (t.fruitsUploadedAt) sub.appendChild(el("span", "done-mark", "후루츠 ✓"));
     if (t.instaUploadedAt) sub.appendChild(el("span", "done-mark", "인스타 ✓"));
+    if (!t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview) sub.appendChild(el("span", "err-mark", t.fruitsError.code));
+    else if (!t.fruitsUploadedAt && t.folder && t.fruits && t.fruits.missing.length) sub.appendChild(el("span", "need-mark", "후루츠 정보"));
     text.appendChild(sub);
     row.append(pic, text);
     row.addEventListener("click", () => {
@@ -383,6 +398,111 @@ function miniDrop(title, hint, onFiles) {
   return box;
 }
 
+// 후루츠 업로드에 쓰는 값. 여기서 고른 그대로 업로드 스크립트가 후루츠 칸을 누른다(Claude가 추측하지 않음).
+// 선택지는 버튼으로 펼쳐 놓아 한 번 클릭으로 고른다. 로그인 전에는 잠가 두고 로그인 버튼만 보인다.
+function fruitsSection(t) {
+  const f = t.fruits || {};
+  const sec = el("div", "sec");
+  const st = el("div", "sec-title");
+  st.appendChild(el("h3", "", "후루츠 정보"));
+  st.appendChild(el("span", "", f.missing && f.missing.length ? `필요: ${f.missing.join(", ")}` : "업로드 준비됨"));
+  sec.appendChild(st);
+
+  if (fruitsOk !== true) {
+    const bar = el("div", "flogin");
+    if (fruitsOk === null) bar.appendChild(el("span", "", "후루츠 로그인 확인 중…"));
+    else {
+      bar.appendChild(el("span", "", "후루츠에 로그인하면 아래 칸이 열려요. 한 번만 하면 계속 유지돼요."));
+      const lg = el("button", "btn btn-primary", "후루츠 로그인");
+      lg.addEventListener("click", async () => {
+        const ok = await run(() => api.fruitsLogin());
+        if (ok) toast("후루츠 로그인 완료");
+        reload();
+      });
+      bar.appendChild(lg);
+    }
+    sec.appendChild(bar);
+  }
+  const locked = fruitsOk !== true;
+
+  if (t.fruitsError && !locked) {
+    const e = t.fruitsError;
+    const box = el("div", "ferr");
+    box.appendChild(el("b", "", `${e.preview ? "미리 채우기" : "업로드"} 실패 · ${e.code} (${e.step})`));
+    box.appendChild(el("div", "", e.message));
+    box.appendChild(el("div", "ferr-at", new Date(e.at).toLocaleString("ko-KR")));
+    if (e.shot) {
+      const row = el("div", "ferr-btns");
+      const shot = el("button", "btn", "실패 화면 보기");
+      shot.addEventListener("click", () => run(() => api.openShot(e.shot)));
+      row.appendChild(shot);
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  const save = async (patch) => {
+    await run(() => api.saveFruits(t.id, patch));
+    reload();
+  };
+  const chips = (label, value, options, key, hint) => {
+    const row = el("div", "frow");
+    row.appendChild(el("span", "flabel", label));
+    const box = el("div", "chips");
+    if (!options.length) box.appendChild(el("span", "chip-hint", hint));
+    for (const o of options) {
+      const c = el("button", "chip" + (o === value ? " on" : ""), o);
+      c.disabled = locked;
+      c.addEventListener("click", () => o !== value && save({ [key]: o }));
+      box.appendChild(c);
+    }
+    row.appendChild(box);
+    return row;
+  };
+  const cats = fruitsTax.categories;
+  const subs = cats[f.category] ? Object.keys(cats[f.category]) : [];
+  const info = cats[f.category] && cats[f.category][f.subCategory];
+  const sizes = info ? fruitsTax.sizes[info.sizes] : [];
+  const form = el("div", "fform" + (locked ? " locked" : ""));
+  form.append(
+    chips("성별", f.gender, fruitsTax.genders, "gender"),
+    chips("카테고리", f.category, Object.keys(cats), "category"),
+    chips("서브", f.subCategory, subs, "subCategory", "카테고리를 먼저 골라요"),
+    chips("사이즈", f.size, sizes, "size", "서브카테고리를 먼저 골라요"),
+    chips("상태", f.condition, fruitsTax.conditions, "condition")
+  );
+  const brow = el("div", "frow");
+  brow.appendChild(el("span", "flabel", "브랜드"));
+  const brand = el("input", "field");
+  brand.value = f.brand || "";
+  brand.placeholder = (f.brandAuto || []).length ? `비우면 자동: ${f.brandAuto.join(" → ")} 순서로 찾아요` : "브랜드를 못 뽑았어요. 직접 적어 주세요";
+  brand.disabled = locked;
+  brand.addEventListener("keydown", (e) => e.key === "Enter" && brand.blur());
+  brand.addEventListener("change", () => save({ brand: brand.value }));
+  brow.appendChild(brand);
+  form.appendChild(brow);
+  if (info) {
+    const m = f.measurements || {};
+    const filled = (f.measLabels || []).map((l) => `${l} ${m[l] ?? "–"}`);
+    form.appendChild(el("div", "fmeas", filled.length ? `실측(Size 줄에서 자동): ${filled.join(" · ")}` : "이 카테고리는 실측 칸이 없어요"));
+  }
+  sec.appendChild(form);
+
+  if (!locked) {
+    const btns = el("div", "ferr-btns");
+    const pv = el("button", "btn", "미리 채워 보기");
+    pv.title = "후루츠 창에 전부 채워서 보여줘요. 업로드 버튼은 안 눌러요.";
+    pv.disabled = !!(f.missing && f.missing.length) || !!(state.job && state.job.running);
+    pv.addEventListener("click", async () => {
+      await run(() => api.fruitsPreview(t.id));
+      reload();
+    });
+    btns.appendChild(pv);
+    sec.appendChild(btns);
+  }
+  return sec;
+}
+
 function renderDetail() {
   detailEl.innerHTML = "";
   detailEl.dataset.tabId = String(activeId);
@@ -465,6 +585,7 @@ function renderDetail() {
   meta.appendChild(acts);
   head.append(merc, meta);
   detailEl.appendChild(head);
+  if (t.folderExists) detailEl.appendChild(fruitsSection(t));
 
   // 사진
   const sec = el("div", "sec");
@@ -638,7 +759,15 @@ const ACTIONS = {
 function confirmUpload(ids, platforms) {
   const names = state.tabs.filter((t) => ids.includes(t.id)).map((t) => `· ${t.folder || t.mercariTitle}`);
   const where = platforms.map((p) => (p === "fruits" ? "후루츠" : "인스타")).join(" + ");
-  if (!confirm(`${where}에 올릴까요?\n\n${names.join("\n")}\n\n제품당 몇 분씩 걸리고, 그동안 크롬에서 Claude가 작업해요.`)) return null;
+  const missing = platforms.includes("fruits")
+    ? state.tabs.filter((t) => ids.includes(t.id) && !t.fruitsUploadedAt && t.fruits && t.fruits.missing.length).map((t) => `· ${t.folder}: ${t.fruits.missing.join(", ")}`)
+    : [];
+  if (missing.length) {
+    alert(`후루츠 정보가 빠진 제품이 있어요. 탭에서 골라주세요.\n\n${missing.join("\n")}`);
+    return null;
+  }
+  const how = platforms.includes("insta") ? "후루츠는 건당 30초 안팎, 인스타는 크롬에서 Claude가 건당 몇 분씩 작업해요." : "건당 30초 안팎이에요.";
+  if (!confirm(`${where}에 올릴까요?\n\n${names.join("\n")}\n\n${how}`)) return null;
   return api.upload(ids, platforms);
 }
 document.querySelectorAll(".act").forEach((b) =>

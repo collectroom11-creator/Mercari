@@ -31,6 +31,8 @@ const photoSort = require("./photo-sort");
 const photoshop = require("./photoshop");
 const cutoutMeasure = require("./cutout-measure");
 const listingUpload = require("./listing-upload");
+const fruitsUpload = require("./fruits-upload");
+const fruitsTaxonomy = require("./fruits-taxonomy");
 const { runClaude } = require("./claude-runner");
 const { execFile } = require("node:child_process");
 
@@ -639,6 +641,8 @@ ipcMain.handle("files-list", () => {
         materials: listing.hasTxt ? listing.materials : i.uploadMaterials || [],
         fruitsUploadedAt: i.fruitsUploadedAt || null,
         instaUploadedAt: i.instaUploadedAt || null,
+        fruits: fruitsInfo(i, listing),
+        fruitsError: i.fruitsError || null,
         nameTried: !!i.uploadNameTriedAt,
       };
     });
@@ -654,6 +658,120 @@ ipcMain.handle("files-list", () => {
   const tags = fs.existsSync(TAGS_DIR) ? fs.readdirSync(TAGS_DIR).filter(uploadFiles.isImage).sort() : [];
   return { tabs, freeFolders, unsorted, tags, job: sortJob };
 });
+
+// 후루츠 업로드 정보: 저장된 값 + 기본값(성별/상태, Size 줄에서 추정한 사이즈) + Size 줄에서 읽은 실측 미리보기
+function fruitsInfo(item, listing) {
+  const saved = item.fruits || {};
+  const f = { ...fruitsTaxonomy.DEFAULTS, ...saved, brandAuto: fruitsTaxonomy.brandCandidates(item.uploadFolder) };
+  const sizeLine = listing.hasTxt ? listing.size : item.uploadSize || "";
+  const info = fruitsTaxonomy.subInfo(f.category, f.subCategory);
+  if (info && !f.size) f.size = fruitsTaxonomy.guessSize(sizeLine, fruitsTaxonomy.sizeOptions(f.category, f.subCategory));
+  return {
+    ...f,
+    measurements: info ? fruitsTaxonomy.measurementsFromSize(sizeLine, info.meas) : {},
+    measLabels: info ? info.meas : [],
+    missing: fruitsTaxonomy.missingFields(f),
+  };
+}
+
+ipcMain.handle("files-fruits-taxonomy", () => ({
+  categories: fruitsTaxonomy.CATEGORIES,
+  sizes: fruitsTaxonomy.SIZES,
+  genders: fruitsTaxonomy.GENDERS,
+  conditions: fruitsTaxonomy.CONDITIONS,
+}));
+
+ipcMain.handle("files-save-fruits", (event, id, patch) => {
+  const item = tabItem(id);
+  const allowed = ["gender", "category", "subCategory", "size", "condition", "brand"];
+  const next = { ...(item.fruits || {}) };
+  for (const k of allowed) if (k in patch) next[k] = String(patch[k] ?? "").trim();
+  // 카테고리를 바꾸면 서브카테고리/사이즈는 다시 고르게 한다.
+  if ("category" in patch && patch.category !== (item.fruits || {}).category) Object.assign(next, { subCategory: "", size: "" });
+  if (!fruitsTaxonomy.subInfo(next.category, next.subCategory)) next.subCategory = "";
+  if ("subCategory" in patch && !fruitsTaxonomy.sizeOptions(next.category, next.subCategory).includes(next.size)) next.size = "";
+  updateItem(DB_FILE, id, { fruits: next });
+  return true;
+});
+
+// 후루츠 로그인 상태: 앱을 켠 뒤 처음 물어볼 때 한 번 확인하고 기억한다. 로그인 창에서 성공하면 true,
+// 업로드가 F-LOGIN으로 실패하면 false로 바꾼다.
+let fruitsLoggedIn = null;
+let fruitsLoginCheck = null;
+function setFruitsLogin(v) {
+  fruitsLoggedIn = v;
+  notifyFilesWindow();
+}
+ipcMain.handle("files-fruits-status", async () => {
+  if (fruitsLoggedIn === null) {
+    fruitsLoginCheck = fruitsLoginCheck || fruitsUpload.checkLogin(BrowserWindow);
+    fruitsLoggedIn = await fruitsLoginCheck;
+    fruitsLoginCheck = null;
+  }
+  return fruitsLoggedIn;
+});
+ipcMain.handle("files-fruits-login", async () => {
+  const ok = await fruitsUpload.openLoginWindow(BrowserWindow);
+  if (ok) setFruitsLogin(true);
+  return ok;
+});
+ipcMain.handle("files-open-shot", (event, p) => {
+  if (!p || !p.startsWith(FRUITS_ERROR_DIR)) return false;
+  return shell.openPath(p);
+});
+const FRUITS_ERROR_DIR = path.join(app.getPath("userData"), "upload-errors");
+
+// 후루츠 한 건 올리는 데 필요한 것: 글(첫 줄=제목, 나머지=설명), 가격, Size 줄, 사진(1920 사본)
+async function fruitsListing(item, text, photoDirOut) {
+  const dir = folderDir(item);
+  const names = listingUpload.photoOrder(uploadFiles.listPhotos(dir), "fruits");
+  fs.mkdirSync(photoDirOut, { recursive: true });
+  const photoPaths = [];
+  for (const [k, n] of names.slice(0, 10).entries()) {
+    const out = path.join(photoDirOut, `${String(k + 1).padStart(2, "0")}.jpg`);
+    await sips(path.join(dir, n), out, 1920);
+    photoPaths.push(out);
+  }
+  const lines = text.replace(/\r/g, "").split("\n");
+  const title = lines[0].trim();
+  let rest = lines.slice(1);
+  while (rest.length && !rest[0].trim()) rest = rest.slice(1);
+  const listing = uploadFiles.readListing(dir, item.uploadFolder);
+  return {
+    title,
+    description: rest.join("\n").trim(),
+    price: listingUpload.parsePrice(text),
+    sizeLine: listing.size,
+    photoPaths,
+    fruits: (({ measurements, measLabels, missing, ...f }) => f)(fruitsInfo(item, listing)),
+  };
+}
+
+// 미리 채우기: 업로드 버튼만 빼고 다 채운 창을 띄운다(올라가지 않음).
+ipcMain.handle("files-fruits-preview", (event, id) => {
+  const item = selectedTabs([id])[0];
+  if (!item) throw new Error("제품을 찾을 수 없어요.");
+  return startTask(`후루츠 미리 채우는 중: ${item.uploadFolder}`, async () => {
+    const runDir = path.join(app.getPath("userData"), "upload-runs", `preview-${Date.now()}`);
+    const text = fs.readFileSync(path.join(folderDir(item), `${item.uploadFolder}.txt`), "utf-8");
+    const listing = await fruitsListing(item, item.listPriceEdited ? listingUpload.withPrice(text, item.listPrice) : text, runDir);
+    const r = await fruitsUpload.uploadOne(listing, { BrowserWindow, errorDir: FRUITS_ERROR_DIR, label: item.uploadFolder, dryRun: true });
+    recordFruitsResult(item.id, r, { preview: true });
+    if (!r.ok) throw new Error(`[${r.code}] ${r.step}: ${r.message}`);
+    return "후루츠 창에 다 채워 뒀어요(업로드는 안 눌렀어요). 확인하고 창을 닫아주세요.";
+  });
+});
+
+function recordFruitsResult(id, r, { preview = false } = {}) {
+  if (!r.ok && r.code === "F-LOGIN") setFruitsLogin(false);
+  if (r.ok) {
+    updateItem(DB_FILE, id, { fruitsError: null });
+    return;
+  }
+  updateItem(DB_FILE, id, {
+    fruitsError: { code: r.code, step: r.step, message: r.message, shot: r.shot, at: new Date().toISOString(), preview },
+  });
+}
 
 // 원본 사진이 2~12MB라 그대로 띄우면 무겁다 - 맥 미리보기(QuickLook) 썸네일을 만들어 쓴다.
 ipcMain.handle("files-thumb", async (event, id, name) => {
@@ -1217,6 +1335,7 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
   return startTask("업로드 준비 중…", async () => {
     // 작업 목록: 제품마다 고른 플랫폼 순서대로. 이미 올린 건 뺀다.
     const tasks = [];
+    const fruitsTasks = [];
     const skipped = [];
     let chromeWasRunning = null;
     const runDir = path.join(app.getPath("userData"), "upload-runs", String(Date.now()));
@@ -1236,6 +1355,11 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
             skipped.push(`${label}(이미 올림)`);
             continue;
           }
+          // 후루츠는 Claude 없이 고정 스크립트로 올린다(아래에서 따로 처리).
+          if (platform === "fruits") {
+            fruitsTasks.push({ id: item.id, label, text });
+            continue;
+          }
           const names = listingUpload.photoOrder(uploadFiles.listPhotos(dir), platform);
           if (!names.length) {
             skipped.push(`${label}(사진 없음)`);
@@ -1253,8 +1377,36 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
           tasks.push({ id: item.id, label, platform, productName: item.uploadFolder, text, photoPaths });
         }
       }
-      if (!tasks.length) return skipped.join(", ") || "올릴 게 없어요.";
+      if (!tasks.length && !fruitsTasks.length) return skipped.join(", ") || "올릴 게 없어요.";
       if (abort.signal.aborted) throw new Error("업로드를 중지했어요. 아직 아무것도 안 올렸어요.");
+
+      const done = [];
+      const failed = [];
+      // 후루츠: 한 건씩 정해진 순서로. 실패하면 오류 코드를 제품에 남기고 다음 건으로.
+      for (const [k, ft] of fruitsTasks.entries()) {
+        if (abort.signal.aborted) {
+          failed.push(`${ft.label}: 중지해서 안 올림`);
+          continue;
+        }
+        setJob({ message: `후루츠 ${k + 1}/${fruitsTasks.length} 올리는 중… ${ft.label}` });
+        const item = tabItem(ft.id);
+        const listing = await fruitsListing(item, ft.text, path.join(runDir, `fruits-${k + 1}`));
+        const r = await fruitsUpload.uploadOne(listing, { BrowserWindow, errorDir: FRUITS_ERROR_DIR, label: item.uploadFolder });
+        recordFruitsResult(ft.id, r);
+        if (r.ok) {
+          markUploaded(ft.id, "fruits", r.url || null);
+          done.push(ft.label);
+        } else {
+          failed.push(`${ft.label}: [${r.code}] ${r.step} - ${r.message}`);
+        }
+        notifyMainWindow();
+      }
+      if (!tasks.length) {
+        for (const it of items) finishIfBothDone(it.id);
+        return [done.length ? `올림: ${done.join(", ")}` : "", failed.length ? `못 올림: ${failed.join(" / ")}` : "", skipped.length ? `건너뜀: ${skipped.join(", ")}` : ""]
+          .filter(Boolean)
+          .join(" · ");
+      }
 
       // 크롬이 꺼져 있으면 Claude가 크롬을 못 쓴다 - 뒤에서 켜두고, 앱이 켠 거면 끝나고 다시 끈다.
       chromeWasRunning = await isChromeRunning();
@@ -1274,8 +1426,6 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
         throw e;
       });
 
-      const done = [];
-      const failed = [];
       tasks.forEach((t, k) => {
         const r = (output.results || []).find((x) => x.task === k + 1);
         if (r && r.uploaded) {
