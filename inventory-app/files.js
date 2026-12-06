@@ -402,7 +402,7 @@ function miniDrop(title, hint, onFiles) {
 // 선택지는 버튼으로 펼쳐 놓아 한 번 클릭으로 고른다. 로그인 전에는 잠가 두고 로그인 버튼만 보인다.
 function fruitsSection(t) {
   const f = t.fruits || {};
-  const sec = el("div", "sec");
+  const sec = el("div", "sec fsec");
   const st = el("div", "sec-title");
   st.appendChild(el("h3", "", "후루츠 정보"));
   st.appendChild(el("span", "", f.missing && f.missing.length ? `필요: ${f.missing.join(", ")}` : "업로드 준비됨"));
@@ -488,18 +488,6 @@ function fruitsSection(t) {
   }
   sec.appendChild(form);
 
-  if (!locked) {
-    const btns = el("div", "ferr-btns");
-    const pv = el("button", "btn", "미리 채워 보기");
-    pv.title = "후루츠 창에 전부 채워서 보여줘요. 업로드 버튼은 안 눌러요.";
-    pv.disabled = !!(f.missing && f.missing.length) || !!(state.job && state.job.running);
-    pv.addEventListener("click", async () => {
-      await run(() => api.fruitsPreview(t.id));
-      reload();
-    });
-    btns.appendChild(pv);
-    sec.appendChild(btns);
-  }
   return sec;
 }
 
