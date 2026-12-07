@@ -20,8 +20,9 @@ const UPLOAD_DONE_ROOT = path.join(app.getPath("desktop"), "업로드 완료");
 let filesWindow = null;
 const thumbCache = new Map();
 
+// 일괄 작업 창과 메인 창(상품 패널·상품 보드) 둘 다에 알린다.
 function notifyFilesWindow() {
-  if (filesWindow && !filesWindow.isDestroyed()) filesWindow.webContents.send("files-changed");
+  for (const w of [filesWindow, appState.mainWindow]) if (w && !w.isDestroyed()) w.webContents.send("files-changed");
 }
 
 function openFilesWindow() {
@@ -40,7 +41,7 @@ function openFilesWindow() {
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 18, y: 18 },
     backgroundColor: "#F5F5F4",
-    webPreferences: { preload: path.join(ROOT, "files-preload.js") },
+    webPreferences: { preload: path.join(ROOT, "preload.js") },
   });
   filesWindow.loadFile("files.html");
   filesWindow.on("closed", () => {
@@ -95,6 +96,20 @@ function cleanName(name) {
   return n;
 }
 
+// 업로드 진행 단계: need 정보 필요 / ready 업로드 준비됨 / err 실패 / done 둘 다 올라감.
+// 일괄 작업 창의 탭 점과 메인 창 상품 보드의 카드 표시가 같이 쓴다.
+function tabStage(t) {
+  const fErr = !t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview;
+  const iErr = !t.instaUploadedAt && t.instaError && !t.instaError.preview;
+  if (t.fruitsUploadedAt && t.instaUploadedAt) return { cls: "done", label: "둘 다 올라감" };
+  if (fErr || iErr) return { cls: "err", label: fErr ? "후루츠 실패" : "인스타 실패" };
+  // 무엇이 빠졌는지까지 적는다(예: "사이즈 필요", "카테고리·사이즈 필요").
+  if (!t.folder) return { cls: "need", label: "제품명 필요" };
+  if (!t.folderExists) return { cls: "need", label: "폴더 없음" };
+  if (!t.fruitsUploadedAt && t.fruits && t.fruits.missing.length) return { cls: "need", label: `${t.fruits.missing.join("·")} 필요` };
+  return { cls: "ready", label: "준비 완료" };
+}
+
 ipcMain.handle("open-files-window", () => openFilesWindow());
 
 ipcMain.handle("files-list", () => {
@@ -127,7 +142,8 @@ ipcMain.handle("files-list", () => {
         instaError: i.instaError || null,
         nameTried: !!i.uploadNameTriedAt,
       };
-    });
+    })
+    .map((t) => ({ ...t, stage: tabStage(t) }));
   const linked = new Set(items.filter((i) => !i.uploadFinishedAt).map((i) => i.uploadFolder).filter(Boolean));
   const freeFolders = fs.existsSync(UPLOAD_ROOT)
     ? fs

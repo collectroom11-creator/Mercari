@@ -49,7 +49,7 @@ const SCHEMA = {
   required: ["names", "photos", "measurements", "materials"],
 };
 
-// products: [{id, mercariTitle, mercImage, knownImage, folder}] - 이미지는 cwd 기준 경로
+// products: [{id, mercariTitle, mercariBrand, mercImage, knownImage, folder}] - 이미지는 cwd 기준 경로
 // photos: ["p001.jpg", ...], nameExamples: 기존 폴더 이름들
 function buildPrompt({ products, photos, nameExamples }) {
   const lines = [];
@@ -59,7 +59,8 @@ function buildPrompt({ products, photos, nameExamples }) {
   for (const p of products) {
     const imgs = [`메루카리 사진 ${p.mercImage}`];
     if (p.knownImage) imgs.push(`이미 정리된 앞면 사진 ${p.knownImage}`);
-    lines.push(`- productId ${p.id} | 메루카리 제목: ${p.mercariTitle} | 제품명: ${p.folder || "(없음 - 제안 필요)"} | ${imgs.join(", ")}`);
+    const brand = p.mercariBrand ? ` | 메루카리 브랜드: ${p.mercariBrand}` : "";
+    lines.push(`- productId ${p.id} | 메루카리 제목: ${p.mercariTitle}${brand} | 제품명: ${p.folder || "(없음 - 제안 필요)"} | ${imgs.join(", ")}`);
   }
   lines.push("");
   if (photos.length) {
@@ -81,6 +82,7 @@ function buildPrompt({ products, photos, nameExamples }) {
   lines.push("## 제품명 제안 (names)");
   lines.push("제품명이 (없음)인 상품만 names에 넣어. 메루카리 제목과 사진을 보고 지어.");
   lines.push("형식: 브랜드 영문 표기 + 특징 + 아이템(한국어). 사이즈는 넣지 마. 지어낸 소재·연도는 넣지 마.");
+  lines.push("브랜드는 '메루카리 브랜드'가 있으면 반드시 그걸 써(판매자가 고른 브랜드 태그라 제목보다 정확해. 제목에 다른 브랜드처럼 보이는 단어가 있어도 따르지 마). 없을 때만 제목·사진(태그)에서 찾아.");
   lines.push("기존 제품명에 같은 브랜드가 있으면 브랜드 표기(띄어쓰기·대소문자 포함)를 그대로 따라 써. 예: TORNADO MART, junhashimoto.");
   if (nameExamples.length) lines.push(`기존 제품명 예시: ${nameExamples.slice(0, 25).join(" / ")}`);
   return lines.join("\n");

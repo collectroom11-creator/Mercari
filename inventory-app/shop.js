@@ -11,9 +11,21 @@ const escapeHtml = (s) =>
 // ---- 왼쪽 사이드바 메뉴 ----
 const pageRenderers = {};
 
+// 매입 아래에 검색·찜·필터 하위 메뉴가 있다. 상위 "매입" 줄은 검색으로 가는 바로가기.
+function setSubsExpanded(parent, on) {
+  parent.classList.toggle("expanded", on);
+  parent.setAttribute("aria-expanded", on ? "true" : "false");
+}
+
 function showPage(pageId) {
   const links = document.querySelectorAll(".side-link[data-page]");
   links.forEach((l) => l.classList.toggle("active", l.dataset.page === pageId));
+  // 하위 메뉴(검색·찜·필터)에 있으면 상위 "매입" 줄에 옅은 색을 깔고 메뉴를 펼친다
+  document.querySelectorAll(".side-parent").forEach((p) => {
+    const inside = !!p.nextElementSibling.querySelector(`.side-sub[data-page="${pageId}"]`);
+    p.classList.toggle("open", inside);
+    if (inside) setSubsExpanded(p, true);
+  });
   document.querySelectorAll(".content-body .page").forEach((p) => p.classList.toggle("active", p.id === pageId));
   const link = [...links].find((l) => l.dataset.page === pageId);
   document.getElementById("pageTitle").textContent = link ? link.textContent.trim() : "";
@@ -23,6 +35,10 @@ function showPage(pageId) {
 
 document.querySelectorAll(".side-link[data-page]").forEach((link) => {
   link.addEventListener("click", () => showPage(link.dataset.page));
+});
+// "매입"은 드롭다운: 누르면 펼치고/접는다 (페이지는 안 바뀜)
+document.querySelectorAll(".side-parent").forEach((p) => {
+  p.addEventListener("click", () => setSubsExpanded(p, !p.classList.contains("expanded")));
 });
 
 // 사이드바 숨기기/보이기 (툴바 버튼, ⌘⌃S). 마지막 상태는 이 컴퓨터에 기억한다.

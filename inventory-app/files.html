@@ -104,7 +104,6 @@
     .fsec { border-bottom: 1px solid var(--separator); padding-bottom: 18px; margin-bottom: 6px; }
     .fsec > .sec-title { margin-bottom: 14px; }
     .fform { display: flex; flex-direction: column; gap: 7px; }
-    .fform.locked { opacity: 0.4; pointer-events: none; }
     .frow { display: flex; align-items: flex-start; gap: 8px; }
     .frow .field { flex: 1; padding: 5px 7px; }
     .flabel { flex: 0 0 46px; font-size: 11px; color: var(--secondary); padding-top: 4px; }
@@ -137,7 +136,7 @@
     .act { text-align: left; padding: 9px 12px; font-size: 13px; }
     .act-sep { height: 1px; background: var(--separator); margin: 6px 0; }
     /* 태그 사진 칸: 여기 쌓인 사진을 왼쪽 제품 탭에 끌어다 놓아 배정한다 */
-    .tags-box { margin-top: 10px; flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1.5px dashed var(--control-border); border-radius: 10px; padding: 8px; }
+    .tags-box { margin-top: 10px; flex: 0 1 240px; min-height: 120px; display: flex; flex-direction: column; border: 1.5px dashed var(--control-border); border-radius: 10px; padding: 8px; }
     .tags-box.drop { border-color: var(--accent); background: var(--accent-soft); }
     .tags-box h4 { margin: 0 0 2px; font-size: 13px; }
     .tags-box .hint { font-size: 11px; color: var(--secondary); line-height: 1.4; margin-bottom: 8px; }
@@ -158,6 +157,45 @@
     .dp-list { display: grid; gap: 0 8px; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(30,30,30,0.92); color: #fff; padding: 9px 16px; border-radius: 9px; font-size: 12px; opacity: 0; transition: opacity .25s; pointer-events: none; }
     .toast.show { opacity: 1; }
+    /* 상품 상세: 남은 일 한 줄, 빠진 칸 강조, 업로드 줄 */
+    .job[hidden] { display: none; }
+    .d-stage { font-size: 12px; font-weight: 600; margin-top: 6px; color: var(--secondary); }
+    .d-stage.need { color: var(--warning); }
+    .d-stage.ready { color: var(--accent); }
+    .d-stage.err { color: var(--negative); }
+    .d-stage.done { color: var(--positive); }
+    .frow.need .flabel { color: var(--warning); font-weight: 600; }
+    .frow > textarea.field, .frow > .mbox { flex: 1; min-width: 0; }
+    .frow .btn-inline { align-self: flex-start; }
+    .btn-inline { padding: 3px 10px; font-size: 11px; }
+    .dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--separator); margin-top: 20px; }
+    .dtabs button { position: relative; border: 0; background: none; padding: 8px 14px; font-size: 13px; color: var(--secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0; }
+    .dtabs button:hover { color: var(--label); }
+    .dtabs button.on { color: var(--label); font-weight: 600; border-bottom-color: var(--label); }
+    .dtab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-left: 5px; vertical-align: 2px; }
+    .dtab-dot.need { background: var(--warning); }
+    .dtab-dot.err { background: var(--negative); }
+    /* 오른쪽 칸 맨 아래 로그인 상태 */
+    .login-box { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--separator); display: flex; flex-direction: column; gap: 6px; }
+    .login-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--secondary); min-height: 24px; }
+    .login-row b { flex: 1; color: var(--label); font-weight: 600; }
+    .login-row b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--control-border); vertical-align: 1px; }
+    .login-row.ok b::before { background: var(--positive); }
+    .login-row.no b::before { background: var(--negative); }
+    /* 상품 정보 폼: 모든 칸 높이 30px로 맞추고, 왼쪽 이름표는 첫 줄 가운데에. 줄 간격은 10px로 고르게. */
+    .fform { gap: 10px; }
+    .fform .frow { align-items: flex-start; gap: 10px; }
+    .fform .flabel { flex: 0 0 52px; height: 30px; padding: 0; display: flex; align-items: center; line-height: 1.2; }
+    .fform .chips { gap: 6px; margin: 0; }
+    .fform .chip { margin: 0; box-sizing: border-box; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; line-height: 1; }
+    .fform .chip-hint { height: 30px; padding: 0; display: flex; align-items: center; }
+    .fform .frow > .field, .fform .mbox > .field, .fform .mcell .field { height: 30px; padding: 0 9px; box-sizing: border-box; }
+    .fform .frow > textarea.field { height: auto; padding: 6px 10px; min-height: 70px; }
+    /* 실측: 칸 위에 작은 이름(어깨·가슴…)이 있어서 왼쪽 이름표를 입력칸 높이에 맞춰 내린다 */
+    .fform .frow.meas .flabel { margin-top: 18px; }
+    .fform .mcell { gap: 3px; }
+    .fform .mcell .field { flex: none; }
+    .fform .mcell > span { height: 15px; line-height: 15px; }
   </style>
 </head>
 <body>
@@ -189,6 +227,7 @@
         <div class="hint">소재 라벨 사진을 여기에 넣고, 왼쪽 제품에 끌어다 놓으면 소재를 읽어요</div>
         <div id="tagsGrid" class="tags-grid"></div>
       </div>
+      <div id="loginBox" class="login-box"></div>
     </aside>
   </div>
   <datalist id="freeFolders"></datalist>

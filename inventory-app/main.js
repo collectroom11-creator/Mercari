@@ -282,6 +282,8 @@ ipcMain.handle("update-item", (event, id, patch) => {
   const updated = updateItem(DB_FILE, id, patch);
   // 상태가 업로드전으로 바뀌면 파일 관리 창에 탭이 생겨야 하니 다시 그리게 한다.
   filesM.notifyFilesWindow();
+  // 업로드전이 되면 메루카리 브랜드 태그를 미리 읽어 둔다(제품명·후루츠 브랜드에 씀).
+  if (patch && patch.status === "업로드전") require("./ipc/upload").fillMercariBrands();
   return updated;
 });
 

@@ -2,7 +2,9 @@
 const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { updateItem } = require("../store");
+const { updateItem, loadItems } = require("../store");
+const { fetchMercariItem } = require("../mercari-fetch");
+const { extractMercariItemUrl } = require("../pricing");
 const uploadFiles = require("../upload-files");
 const listingUpload = require("../listing-upload");
 const fruitsUpload = require("../fruits-upload");
@@ -21,7 +23,9 @@ function fruitsBase(item) {
 }
 
 function fruitsInfo(item, listing) {
-  const f = { ...fruitsBase(item), brandAuto: fruitsTaxonomy.brandCandidates(item.uploadFolder) };
+  // 브랜드 자동값: 메루카리 브랜드 태그가 있으면 그것만, 없으면(태그 없는 상품·아직 못 읽음) 제품명 앞 영문.
+  const brandAuto = item.mercariBrand ? [item.mercariBrand] : fruitsTaxonomy.brandCandidates(item.uploadFolder);
+  const f = { ...fruitsBase(item), brandAuto };
   const sizeLine = listing.hasTxt ? listing.size : item.uploadSize || "";
   const info = fruitsTaxonomy.subInfo(f.category, f.subCategory);
   const sizeGuess = info ? fruitsTaxonomy.guessSize(sizeLine, fruitsTaxonomy.sizeOptions(f.category, f.subCategory)) : "";
@@ -34,6 +38,31 @@ function fruitsInfo(item, listing) {
     missing: fruitsTaxonomy.missingFields(f),
   };
 }
+
+// 메루카리 상품 페이지의 브랜드 태그를 한 번 읽어 item.mercariBrand에 저장한다("" = 태그 없음).
+// 제품명 짓기(Claude)와 후루츠 브랜드 자동값이 이걸 쓴다. 페이지를 못 읽으면 저장하지 않고 다음에 다시 읽는다.
+async function ensureMercariBrand(item) {
+  if (typeof item.mercariBrand === "string") return item.mercariBrand;
+  const url = extractMercariItemUrl(item.sourceUrl || "");
+  if (!url) return null;
+  const m = await fetchMercariItem(url).catch(() => null);
+  if (!m || m.deleted || typeof m.brand !== "string") return null;
+  updateItem(mainM.DB_FILE, item.id, { mercariBrand: m.brand });
+  item.mercariBrand = m.brand;
+  return m.brand;
+}
+
+// 업로드전 상품 중 아직 브랜드를 안 읽은 것을 차례로 읽는다(앱 시작 직후·업로드전으로 넘길 때).
+let brandFill = null;
+function fillMercariBrands() {
+  if (brandFill) return brandFill;
+  brandFill = (async () => {
+    const todo = loadItems(mainM.DB_FILE).filter((i) => filesM.isTabItem(i) && typeof i.mercariBrand !== "string");
+    for (const i of todo) if ((await ensureMercariBrand(i)) !== null) filesM.notifyFilesWindow();
+  })().finally(() => (brandFill = null));
+  return brandFill;
+}
+app.whenReady().then(() => setTimeout(fillMercariBrands, 15000));
 
 ipcMain.handle("files-fruits-taxonomy", () => ({
   categories: fruitsTaxonomy.CATEGORIES,
@@ -363,4 +392,4 @@ ipcMain.handle("files-save-size", (event, id, { label, values }) => {
   return filesM.saveListing(id, { size: fruitsTaxonomy.buildSizeLine(label ?? form.label, parts, form.rest) });
 });
 
-Object.assign(module.exports, { fruitsInfo, sizeForm, imageRatio });
+Object.assign(module.exports, { ensureMercariBrand, fillMercariBrands, fruitsInfo, sizeForm, imageRatio });

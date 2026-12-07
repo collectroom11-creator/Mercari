@@ -36,6 +36,18 @@ test("buildPrompt lists products and photos", () => {
   assert.match(text, /제안 필요/);
 });
 
+test("buildPrompt passes the Mercari brand tag and tells Claude to prefer it", () => {
+  const text = ps.buildPrompt({
+    products: [{ id: "A", mercariTitle: "KENZ *別々購入商品同梱禁止です。様専用", mercariBrand: "DIET BUTCHER SLIM SKIN", mercImage: "merc/A.jpg", knownImage: null, folder: null }],
+    photos: [],
+    nameExamples: [],
+  });
+  assert.match(text, /메루카리 브랜드: DIET BUTCHER SLIM SKIN/);
+  assert.match(text, /메루카리 브랜드'가 있으면 반드시/);
+  const none = ps.buildPrompt({ products: [{ id: "B", mercariTitle: "x", mercImage: "m", folder: null }], photos: [], nameExamples: [] });
+  assert.doesNotMatch(none, /메루카리 브랜드:/);
+});
+
 test("cleanMaterials merges lines of the same part into one", () => {
   const r = { materials: [{ productId: "A", lines: ["· 겉감 면 97%", "겉감 폴리우레탄 3%", "안감 폴리에스터 100%"] }, { productId: "Z", lines: ["면 100%"] }] };
   assert.deepStrictEqual(ps.cleanMaterials(r, ["A"]), [{ productId: "A", lines: ["겉감 면 97% 폴리우레탄 3%", "안감 폴리에스터 100%"] }]);

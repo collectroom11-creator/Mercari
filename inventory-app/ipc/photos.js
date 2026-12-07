@@ -13,6 +13,7 @@ const { execFile } = require("node:child_process");
 const appState = require("../app-state");
 const mainM = require("../main");
 const filesM = require("./files");
+const uploadM = require("./upload");
 
 // ───────── 2단계: Claude가 사진 분류 / 실측 읽기 / 제품명 제안 ─────────
 
@@ -453,9 +454,14 @@ async function runSortJob({ namesOnly }) {
   // 줄이느라 걸리던 시간을 없앤다. 메루카리 사진은 안 바뀌고, 앞면은 파일이 바뀌면 다시 만든다.
   const REF = path.join(app.getPath("userData"), "ref-cache");
   fs.mkdirSync(REF, { recursive: true });
+  // 제품명 브랜드는 메루카리 브랜드 태그를 따른다 - 안 읽은 상품은 먼저 읽는다.
+  if (shown.some((i) => !i.uploadFolder && typeof i.mercariBrand !== "string")) {
+    setJob({ message: "메루카리 브랜드 확인 중…" });
+    for (const i of shown) if (!i.uploadFolder) await uploadM.ensureMercariBrand(i);
+  }
   const products = await Promise.all(
     shown.map(async (i) => {
-      const p = { id: i.id, mercariTitle: i.title, folder: i.uploadFolder || null, mercImage: "(없음)", knownImage: null };
+      const p = { id: i.id, mercariTitle: i.title, mercariBrand: i.mercariBrand || "", folder: i.uploadFolder || null, mercImage: "(없음)", knownImage: null };
       const mercCache = path.join(REF, `${i.id}-merc.jpg`);
       try {
         if (!fs.existsSync(mercCache)) {

@@ -19,25 +19,19 @@
         </button>
         <button class="side-link" data-page="tab-list">
           <svg viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
-          재고 입력
+          상품
         </button>
-        <!-- 별도 창으로 열린다(페이지 전환 아님) -->
-        <button id="filesWindowBtn" class="side-link">
-          <svg viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5Z"/></svg>
-          파일 관리
+        <!-- 매입 = 검색 · 찜 · 메루카리 필터. 누르면 하위 메뉴가 드롭다운처럼 펼쳐진다 -->
+        <button class="side-link side-parent" aria-expanded="false">
+          <svg viewBox="0 0 16 16"><path d="M3 5h10l-1 9H4Z"/><path d="M6 5a2 2 0 0 1 4 0"/></svg>
+          매입
+          <svg class="side-chev" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>
         </button>
-        <button class="side-link" data-page="page-search">
-          <svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
-          매입 검색
-        </button>
-        <button class="side-link" data-page="page-wishlist">
-          <svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 5.8A3 3 0 0 1 8 4.5a3 3 0 0 1 6 1.3C14 10 8 13.5 8 13.5Z"/></svg>
-          찜 목록
-        </button>
-        <button class="side-link" data-page="page-filters">
-          <svg viewBox="0 0 16 16"><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5Z"/></svg>
-          메루카리 필터
-        </button>
+        <div class="side-subs"><div>
+          <button class="side-link side-sub" data-page="page-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>검색</button>
+          <button class="side-link side-sub" data-page="page-wishlist"><svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 6a3 3 0 0 1 6-1 3 3 0 0 1 6 1c0 4-6 7.5-6 7.5Z"/></svg>찜</button>
+          <button class="side-link side-sub" data-page="page-filters"><svg viewBox="0 0 16 16"><path d="M2 3h12L9.5 8.5V13l-3-1.5v-3Z"/></svg>필터</button>
+        </div></div>
         <div class="side-section">기록</div>
         <button class="side-link" data-page="page-ledger">
           <svg viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>

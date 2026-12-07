@@ -21,6 +21,8 @@ async function fetchMercariItem(mercariUrl) {
           title: document.querySelector('h1')?.innerText?.trim() || null,
           priceText: priceEl?.innerText || main?.innerText || '',
           imageUrl: document.querySelector('meta[property="og:image"]')?.content || null,
+          // 판매자가 고른 브랜드 태그(商品の情報 > ブランド). 링크가 /search?brand_id=… 이다(실제 페이지 확인함). 없으면 "".
+          brand: document.querySelector('a[href^="/search?brand_id="]')?.innerText?.trim() || '',
           // Shops 상품은 売り切れ 라벨 대신 out-of-stock 표시가 붙는다(실제 페이지 확인함).
           soldOut: !!document.querySelector('[data-testid="image-0"][aria-label="売り切れ"]')
             || !!document.querySelector('[data-testid="out-of-stock"], [data-testid="out-of-stock-sticker-0"]')
@@ -31,7 +33,7 @@ async function fetchMercariItem(mercariUrl) {
       const jpyPrice = parseMercariPriceText(info.priceText);
       if (info.title && jpyPrice != null) {
         // 팔린 상품은 첫 번째 상품 사진에 aria-label="売り切れ" 스티커가 붙는다(실제 페이지 확인함).
-        return { title: info.title, jpyPrice, imageUrl: info.imageUrl, soldOut: info.soldOut };
+        return { title: info.title, jpyPrice, imageUrl: info.imageUrl, soldOut: info.soldOut, brand: info.brand };
       }
       await new Promise((r) => setTimeout(r, 500));
     }

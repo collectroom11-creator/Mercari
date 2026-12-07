@@ -98,6 +98,18 @@ body.no-vibrancy .sidebar { background: var(--sidebar-fallback); }
 .side-link:not(.active):hover { background: var(--fill-hover); }
 .side-link.active { background: var(--accent); color: #fff; }
 .side-link.active svg { stroke: #fff; }
+.side-sub { padding-left: 30px; font-size: 12.5px; }
+.side-sub svg { width: 13px; height: 13px; }
+/* 매입 드롭다운: 평소엔 접혀 있고 ›가 아래로 돌며 펼쳐진다 */
+.side-chev { margin-left: auto; width: 11px !important; height: 11px !important; stroke: var(--secondary) !important; stroke-width: 2 !important; transition: transform .18s ease; }
+.side-parent.expanded .side-chev { transform: rotate(90deg); }
+.side-parent.open .side-chev { stroke: var(--accent) !important; }
+.side-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s ease; }
+.side-subs > div { overflow: hidden; display: flex; flex-direction: column; gap: 1px; }
+.side-parent.expanded + .side-subs { grid-template-rows: 1fr; }
+.side-parent.open { background: rgba(0, 122, 255, 0.12); color: var(--accent); font-weight: 600; }
+.side-parent.open:hover { background: rgba(0, 122, 255, 0.18); }
+body.inactive .side-parent.open { background: rgba(0, 0, 0, 0.05); color: var(--label); }
 /* 창이 비활성일 때는 맥 기본 앱처럼 선택 표시가 회색으로 바뀐다 */
 body.inactive .side-link.active { background: rgba(0, 0, 0, 0.09); color: var(--label); }
 body.inactive .side-link.active svg { stroke: var(--secondary); }
@@ -232,6 +244,17 @@ select { appearance: none; padding-right: 26px; background-image: url("data:imag
 .field-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 14px; margin-bottom: 12px; }
 .field-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary); font-weight: 600; }
 .manual-image-preview { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; background: var(--fill); }
+
+/* 툴바의 매입 하위 메뉴(검색 · 찜 · 필터) - 모양은 위의 .seg 그대로 */
+
+/* 업로드전 카드의 진행 단계 표시(정보 필요/준비 완료/실패/둘 다 올라감). 처리는 '일괄 작업' 창에서. */
+.kstage { align-self: flex-start; font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 5px; background: var(--fill); color: var(--secondary); }
+.kstage.need { background: rgba(255, 149, 0, 0.14); color: var(--warning); }
+.kstage.ready { background: var(--accent-soft); color: var(--accent); }
+.kstage.err { background: rgba(255, 59, 48, 0.12); color: var(--negative); }
+.kstage.done { background: rgba(52, 199, 89, 0.14); color: var(--positive); }
+.kcol-btn { margin-left: 6px; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; padding: 0; }
+.kcol-btn:hover { text-decoration: underline; }
 
 /* 행 강조가 열 밖으로 8px 나가므로 보드도 양옆으로 8px 넓혀서 가로 스크롤이 안 생기게 */
 .kanban { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 -8px; padding: 0 8px; overflow: hidden; }

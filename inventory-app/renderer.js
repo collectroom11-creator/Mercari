@@ -296,6 +296,9 @@ function buildCard(item) {
     margin.textContent = marginOf(p);
   };
 
+  // 업로드전 상품: 진행 단계만 표시한다(처리는 업로드전 칸의 '일괄 작업' 창에서).
+  const tab = uploadTabs.get(item.id);
+
   // 1줄: 판매가(+ 오른쪽 위 경과일)
   const top = document.createElement("div");
   top.className = "ktop";
@@ -371,6 +374,12 @@ function buildCard(item) {
     ship.textContent = `현지배송비 ¥${item.localShippingJpy.toLocaleString()} 포함`;
     body.appendChild(ship);
   }
+  if (tab && tab.stage) {
+    const stage = document.createElement("span");
+    stage.className = "kstage " + tab.stage.cls;
+    stage.textContent = tab.stage.label;
+    body.appendChild(stage);
+  }
   card.appendChild(body);
 
   // 마우스를 올렸을 때만 보이는 버튼: 오른쪽 아래 ‹ (이전 단계) › (다음 단계), 사진 왼쪽 위 ✕ (삭제)
@@ -434,11 +443,22 @@ function buildCard(item) {
   return card;
 }
 
+// 업로드 단계 상품 id → 파일 관리 정보(진행 단계 등). 카드에 정보 필요/준비 완료/실패를 붙이는 데 쓴다.
+let uploadTabs = new Map();
+
+// 사진·업로드가 바뀌면(일괄 작업 창·Claude 작업·업로드) 카드의 진행 단계를 다시 그린다. 연달아 와도 한 번만.
+let filesChangedTimer = null;
+window.files.onChanged(() => {
+  clearTimeout(filesChangedTimer);
+  filesChangedTimer = setTimeout(renderList, 400);
+});
+
 async function renderList() {
   // 상단 환율 표시는 목록을 다시 그릴 때마다 새로고침한다(링크를 불러오면 캐시된 환율이 바뀐다).
   loadCurrentSettings();
   refreshShopPanels();
-  const items = await window.api.listItems();
+  const [items, files] = await Promise.all([window.api.listItems(), window.files.list().catch(() => null)]);
+  uploadTabs = new Map((files ? files.tabs : []).map((t) => [t.id, t]));
   const board = document.getElementById("kanban");
   // 다시 그려도 열마다 보던 스크롤 위치는 그대로 둔다
   const scrollTops = [...board.querySelectorAll(".klist")].map((l) => l.scrollTop);
@@ -460,6 +480,15 @@ async function renderList() {
     const man = sum / 10000;
     const sumText = colItems.length ? `${col.title === "판매완료" ? "판매" : "원가"} ${man >= 100 ? Math.round(man) : Math.round(man * 10) / 10}만` : "";
     colEl.innerHTML = `<div class="kcol-head">${col.title}<span class="kcount">${colItems.length}</span><span class="ksum">${sumText}</span></div>`;
+    // 업로드전 열: 여러 상품을 한꺼번에 다루는 일(사진 한꺼번에 넣기·여러 개 골라 올리기)은 일괄 작업 창에서.
+    if (col.title === "업로드전") {
+      const bulkBtn = document.createElement("button");
+      bulkBtn.className = "kcol-btn";
+      bulkBtn.textContent = "일괄 작업";
+      bulkBtn.title = "사진 한꺼번에 넣기, 여러 제품 골라 올리기";
+      bulkBtn.addEventListener("click", () => window.api.openFilesWindow());
+      colEl.querySelector(".kcol-head").insertBefore(bulkBtn, colEl.querySelector(".ksum"));
+    }
     const list = document.createElement("div");
     list.className = "klist";
     if (colItems.length === 0) list.innerHTML = `<div class="kempty">없음</div>`;
@@ -508,7 +537,7 @@ loadCurrentSettings();
 renderList();
 
 // 사이드바 "파일 관리" - 페이지가 아니라 별도 창을 연다.
-document.getElementById("filesWindowBtn").addEventListener("click", () => window.api.openFilesWindow());
+
 
 // 파일 관리 창에서 후루츠 업로드가 끝나 상태가 판매중으로 바뀌면 보드를 다시 그린다.
 window.api.onItemsChanged(() => renderList());
