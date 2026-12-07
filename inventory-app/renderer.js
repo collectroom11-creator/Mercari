@@ -297,14 +297,20 @@ function buildCard(item) {
   };
   setMargin(price);
 
-  // 사진 왼쪽 위 태그: 업로드전은 진행 단계(처리는 '일괄 작업' 창에서), 판매완료는 SOLD
+  // 사진 왼쪽 위 태그: 업로드전은 준비 여부 점만(무엇이 빠졌는지는 '일괄 작업' 창에서), 판매완료는 SOLD
   const tab = uploadTabs.get(item.id);
-  const tagText = sold ? "SOLD" : tab && tab.stage ? tab.stage.label : "";
-  if (tagText) {
+  const ready = tab && tab.stage && (tab.stage.cls === "ready" || tab.stage.cls === "done");
+  if (sold) {
     const tag = document.createElement("span");
-    tag.className = "ktag " + (sold ? "need" : tab.stage.cls);
-    tag.textContent = tagText;
+    tag.className = "ktag sold";
+    tag.textContent = "SOLD";
     photo.appendChild(tag);
+  } else if (tab && tab.stage) {
+    // 업로드전은 글자 없이 점 하나: 초록 = 준비 완료, 빨강 = 아직
+    const dot = document.createElement("span");
+    dot.className = "kdot " + (ready ? "ready" : "need");
+    dot.title = ready ? "업로드 준비 완료" : "업로드 준비 안 됨";
+    photo.appendChild(dot);
   }
 
   const body = document.createElement("div");
@@ -364,10 +370,7 @@ function buildCard(item) {
     // 값을 지워도 추천가가 플레이스홀더로 남는다.
     input.placeholder = fmtNum(item.targetPrice);
     input.title = "판매가 (눌러서 수정)";
-    // 숫자 길이에 맞춰 칸 폭을 정한다(넓은 글꼴이라 자동 폭이 잘 안 맞는다)
-    const fit = () => (input.style.width = `${Math.max(3, (input.value || input.placeholder).length) + 0.6}ch`);
-    fit();
-    input.addEventListener("input", fit);
+    // 칸 폭은 CSS(field-sizing: content)가 글자 길이에 맞춘다
     // 0은 폐기 처리용이라 그대로 받는다. 칸을 비웠을 때만 추천가로 본다.
     input.addEventListener("input", () => setMargin(input.value.trim() ? parseNum(input.value) : item.targetPrice));
     input.addEventListener("focus", () => input.select());
@@ -381,7 +384,6 @@ function buildCard(item) {
       item.listPrice = value;
       item.listPriceEdited = true;
       input.value = fmtNum(value);
-      fit();
       setMargin(value);
       refreshShopPanels();
     });
@@ -424,7 +426,8 @@ function buildCard(item) {
   // 사진 오른쪽 위 ✕ (삭제): 마우스를 올렸을 때만
   const del = document.createElement("button");
   del.className = "kdel";
-  del.textContent = "✕";
+  // 글자 ✕는 글꼴마다 위아래로 치우쳐서, 정가운데 오도록 선 두 개짜리 그림으로 그린다
+  del.innerHTML = '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6"/></svg>';
   del.title = "삭제";
   del.addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -492,7 +495,9 @@ async function renderList() {
     const sum = colItems.reduce((s, i) => s + ((col.title === "판매완료" ? i.actualPrice : i.costKrw) || 0), 0);
     const man = sum / 10000;
     const sumText = colItems.length ? `${col.title === "판매완료" ? "판매" : "원가"} ${man >= 100 ? Math.round(man) : Math.round(man * 10) / 10}만` : "";
-    colEl.innerHTML = `<div class="kcol-head"><b>${col.title}</b><span class="kcount">${colItems.length}</span><span class="ksum">${sumText}</span></div>`;
+    // 열 제목은 노션 보드처럼 색 태그(배송전 회색 · 업로드전 주황 · 판매중 파랑 · 판매완료 초록)
+    const tone = { 배송전: "gray", 업로드전: "orange", 판매중: "blue", 판매완료: "green" }[col.title] || "gray";
+    colEl.innerHTML = `<div class="kcol-head"><b class="ntag ${tone}">${col.title}</b><span class="kcount">${colItems.length}</span><span class="ksum">${sumText}</span></div>`;
     // 업로드전 열: 여러 상품을 한꺼번에 다루는 일(사진 한꺼번에 넣기·여러 개 골라 올리기)은 일괄 작업 창에서.
     if (col.title === "업로드전") {
       const bulkBtn = document.createElement("button");

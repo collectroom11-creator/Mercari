@@ -47,8 +47,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setNavMenu
 const bigNum = (n, unit) => `${Math.round(n).toLocaleString()}<small>${unit}</small>`;
 
 // ---- 대시보드 ----
-// 단계별 재고 막대는 무채색 3단계 (판매중이 가장 진하게)
-const STATUS_COLORS = { 배송전: "#cfcfcf", 업로드전: "#8a8a8a", 판매중: "#000" };
+// 단계별 재고 막대 색 (상품 보드 열 제목 태그 색과 같은 계열)
+const STATUS_COLORS = { 배송전: "#d3d1cb", 업로드전: "#e9a25f", 판매중: "#5b97c9" }; // 노션 회색·주황·파랑
 let brandMixData = null;
 
 async function renderDashboard() {
@@ -106,25 +106,32 @@ function renderLine(el, data, key) {
   const x = (i) => padX + (i * (W - padX * 2)) / Math.max(1, data.length - 1);
   const y = (v) => padTop + ((max - v) / (max - min || 1)) * (H - padTop - padBottom);
   const last = data.length - 1;
+  // 숫자 글씨 자리: 양옆 점보다 낮은 점(골짜기)은 선과 겹치지 않게 점 아래에 쓴다(바닥 줄에 닿으면 위로)
+  const labelY = (i) => {
+    const v = vals[i], nb = [vals[i - 1], vals[i + 1]].filter((n) => n !== undefined);
+    const below = nb.length && v < nb.reduce((a, b) => a + b, 0) / nb.length && y(v) + 22 < H - padBottom;
+    return below ? y(v) + 19 : y(v) - 10;
+  };
   el.innerHTML = `
     <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
       <line class="lbase" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>
       <polyline class="lline" points="${vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>
       ${vals.map((v, i) => `
         <circle class="ldot${i === last ? " now" : ""}${v < 0 ? " neg" : ""}" cx="${x(i)}" cy="${y(v)}" r="${i === last ? 4 : 3}"/>
-        ${v ? `<text class="lval${i === last ? " now" : ""}${v < 0 ? " neg" : ""}" x="${x(i)}" y="${y(v) - 10}" text-anchor="middle">${shortWon(v)}</text>` : ""}
+        ${v ? `<text class="lval${i === last ? " now" : ""}${v < 0 ? " neg" : ""}" x="${x(i)}" y="${labelY(i)}" text-anchor="middle">${shortWon(v)}</text>` : ""}
         <text class="lmonth${i === last ? " now" : ""}" x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(data[i].month.slice(5))}월</text>`).join("")}
     </svg>`;
 }
 
-// 재고 구성: 목표선이 있는 단계별 막대 + 단계마다 한 줄(개수 · 원가 · 비율)
+// 재고 구성: 목표 금액을 끝으로 하는 단계별 막대(빈 회색 = 목표까지 남은 만큼) + 단계마다 한 줄(개수 · 원가 · 비율)
 function renderStockBar(s) {
   const target = s.stockTargetKrw;
   const scale = Math.max(target, s.stockCost) || 1;
   const segs = s.stockByStatus.map((g) => `<span style="width:${(g.cost / scale) * 100}%;background:${STATUS_COLORS[g.status]}"></span>`).join("");
   const total = s.stockCost || 1;
   document.getElementById("stockBar").innerHTML = `
-    <div class="target-bar">${segs}<i class="target-line" style="left:${Math.min(100, (target / scale) * 100)}%"><em>목표 ${shortWon(target)}</em></i></div>
+    <div class="scap"><span>재고 구성</span><span>목표 ${shortWon(target)} 기준</span></div>
+    <div class="target-bar">${segs}</div>
     <div class="slist">${s.stockByStatus.map((g) => `
       <div class="srow"><span><i class="sq" style="background:${STATUS_COLORS[g.status]}"></i>${g.status}</span><b>${g.count}개</b><em>${shortWon(g.cost)}</em><span class="spct">${Math.round((g.cost / total) * 100)}%</span></div>`).join("")}
     </div>`;

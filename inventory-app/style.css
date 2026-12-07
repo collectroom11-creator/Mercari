@@ -1,31 +1,31 @@
-/* 그레일드(grailed.com) 스타일: 흰 바탕, 검정 글씨, 연회색 구분선, 각진 모서리.
-   라벨·큰 숫자는 SF Pro를 옆으로 넓힌 글꼴(--wide)로 쓴다. 색은 전부 아래 변수로만 쓴다.
-   밝은 화면 하나만 쓴다(다크 모드여도 그레일드처럼 흰 바탕). */
+/* 노션 스타일: 흰 바탕, 따뜻한 먹색 글씨(#37352F), 아주 옅은 구분선, 4~6px 둥근 모서리,
+   버튼은 평소엔 옅고 마우스를 올리면 회색 채움, 주 버튼만 파랑. 상태는 노션 색 태그.
+   구조 규칙은 위쪽에, 노션 모양 덧칠은 파일 맨 아래 "노션 스타일" 묶음에 있다. 밝은 화면 하나만 쓴다. */
 :root {
-  --label: #000000;
-  --secondary: #737373;
-  --tertiary: #a3a3a3;
-  --separator: #e1e1e1;
+  --label: #37352f;
+  --secondary: #787774;
+  --tertiary: #a9a9a6;
+  --separator: rgba(55, 53, 47, 0.09);
   --content-bg: #ffffff;
-  --field-bg: #ffffff;
-  --field-bg-hover: #f4f4f4;
-  --fill: #f4f4f4;
-  --group-bg: #f7f7f7;
-  --fill-hover: #ececec;
+  --field-bg: rgba(242, 241, 238, 0.6);
+  --field-bg-hover: #f1f1ef;
+  --fill: #f1f1ef;
+  --group-bg: #f7f7f5;
+  --fill-hover: #e9e9e7;
   --control-bg: #ffffff;
-  --control-border: #e1e1e1;
+  --control-border: rgba(55, 53, 47, 0.16);
   --popover-bg: #ffffff;
-  --accent: #000000;
-  --accent-hover: #333333;
-  --accent-soft: rgba(0, 0, 0, 0.08);
-  --positive: #1c6b47;
-  --negative: #d0021b;
-  --warning: #d0021b;
-  --mint: #e5f3ec;
-  --overlay: rgba(0, 0, 0, 0.45);
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --wide: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
-  --body: "Helvetica Neue", Helvetica, "Apple SD Gothic Neo", sans-serif;
+  --accent: #2383e2;
+  --accent-hover: #0077d4;
+  --accent-soft: rgba(35, 131, 226, 0.14);
+  --positive: #448361;
+  --negative: #d44c47;
+  --warning: #d9730d;
+  --mint: #dbeddb;
+  --overlay: rgba(15, 15, 15, 0.6);
+  --shadow: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 3px 6px, rgba(15, 15, 15, 0.2) 0 9px 24px;
+  --wide: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple SD Gothic Neo", sans-serif;
+  --body: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple SD Gothic Neo", sans-serif;
   color-scheme: light;
 }
 /* 넓은 글꼴: SF Pro의 폭 축을 늘린다 */
@@ -435,36 +435,201 @@ select { appearance: none; padding-right: 26px; background-image: url("data:imag
 .stile.wished .swish svg { fill: currentColor; }
 .sshop { left: 6px; top: 6px; bottom: auto; }
 
-/* ---- 그레일드 스타일 마무리: 둥근 모서리·파란 강조가 남은 곳들 ---- */
-.chip { border-radius: 0; background: #fff; border: 1px solid var(--separator); }
-.candidate { border-radius: 0; }
-.candidate:hover { border-color: var(--label); color: var(--label); }
-.badge { border-radius: 0; }
-.alerts-popup { left: auto; right: 24px; top: 62px; bottom: auto; border-radius: 0; border: 1px solid var(--separator); box-shadow: 0 10px 24px rgba(0,0,0,.08); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.alert-action { border-radius: 0; background: var(--label); font: 700 10px var(--wide); font-stretch: expanded; letter-spacing: .03em; padding: 5px 9px; }
-.alert-action:hover { background: #333; }
-.modal-card { border-radius: 0; }
-.spop { border-radius: 0; border: 1px solid var(--separator); }
-.spop-item { border-radius: 0; }
-.spop-item:hover, .spop-item:first-of-type:not(:hover):only-of-type { background: var(--fill); color: var(--label); }
-.sbrand { border-radius: 2px; border: 1px solid var(--separator); }
-.sbrand:focus-within { border-color: var(--label); box-shadow: none; }
-.sbrand input { border: 0; }
-.sbrand .chip { background: var(--fill); border-color: var(--fill); }
-.wphoto, .stile .wphoto { border-radius: 0; }
-.wtile:hover .wphoto { box-shadow: none; outline: 1px solid var(--label); outline-offset: 2px; }
-.wtag { border-radius: 0; background: #fff; color: var(--label); left: 0; bottom: auto; top: 0; font: 700 9.5px var(--wide); font-stretch: expanded; padding: 4px 7px; }
-.wprice { font-family: var(--wide); font-stretch: semi-expanded; font-weight: 800; font-size: 13.5px; }
-.wremove, .swish { border-radius: 0; }
-.fbrands .item-table td:first-child, .fbrands .item-table td:last-child { border-radius: 0; }
-.fbrands .item-table tr.selected td { background: var(--fill); }
-.fbrands .item-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--label); }
-.item-table th { color: var(--label); font: 700 10.5px var(--wide); font-stretch: expanded; letter-spacing: .03em; border-bottom-color: var(--label); }
-.item-table tbody tr:hover a { color: var(--label); text-decoration: underline; }
-.row-remove { border-radius: 0; }
-.manual-image-preview { border-radius: 0; }
-input[type="checkbox"] { accent-color: var(--label); }
 /* 필터 브랜드 표: 가격 칸은 평소엔 글자처럼, 줄에 마우스를 올리면 칸 테두리 */
 .fbrands .item-table .price-input { border-color: transparent; }
 .fbrands .item-table tr:hover .price-input, .fbrands .item-table .price-input:focus { border-color: var(--separator); }
 .fsave { flex-shrink: 0; height: 36px; margin-top: 12px; width: 100%; }
+
+/* ================= 노션 스타일 ================= */
+* { font-stretch: normal !important; }
+html, body { font-size: 14px; }
+::selection { background: rgba(35, 131, 226, 0.28); }
+
+/* 위 메뉴: 노션 사이드바 항목처럼 마우스를 올리면 회색 칸, 고른 곳은 진하게 */
+.topbar { border-bottom-color: var(--separator); }
+.topnav { gap: 4px; }
+.nav-link { align-self: flex-end; margin-bottom: 9px; padding: 4px 9px; border: 0; border-radius: 6px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--secondary); }
+.nav-link:hover { background: var(--fill); }
+.nav-link.active { color: var(--label); font-weight: 600; background: var(--fill); }
+.nav-chev { margin-bottom: 4px; }
+.nav-menu { top: calc(100% - 4px); left: 0; padding: 4px; border: 0; border-radius: 8px; box-shadow: var(--shadow); }
+.nav-sub { padding: 6px 10px; border-radius: 4px; font-size: 14px; }
+.nav-sub.active { font-weight: 500; }
+.nav-sub.active::after { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.sq-btn { height: 28px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 6px; background: #fff; font: 500 13px var(--body); letter-spacing: 0; color: var(--label); }
+.sq-btn:hover { background: var(--fill); }
+.sq-btn.sq-k { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sq-btn.sq-k:hover { background: var(--accent-hover); }
+.icon-btn { border-radius: 6px; color: var(--secondary); }
+.icon-btn:hover { background: var(--fill); color: var(--label); }
+.nbadge { background: var(--negative); border-radius: 8px; }
+
+/* 입력칸: 옅은 회색 채움, 누르면 파란 테두리 링 */
+input, select { border: 1px solid var(--separator); border-radius: 6px; background-color: var(--field-bg); }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background-color: #fff; }
+.add-row input { border: 1px solid var(--control-border); border-radius: 6px; background: #fff; font-size: 14px; }
+input[type="checkbox"] { accent-color: var(--accent); }
+
+/* 버튼: 주 버튼은 파랑, 나머지는 옅은 테두리 + 마우스 올리면 회색 */
+.btn-primary, .btn-ghost { border-radius: 6px; padding: 6px 12px; font: 500 13px var(--body); letter-spacing: 0; }
+.btn-primary { border-color: var(--accent); }
+.btn-ghost { border-color: var(--control-border); background: #fff; }
+.btn-ghost:not(:disabled):hover { background: var(--fill); }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 13px; }
+
+/* 세그먼트: 회색 트랙 안에 고른 칸만 흰색 */
+.seg { gap: 2px; padding: 2px; border: 0; border-radius: 6px; background: var(--fill); }
+.seg button { border: 0 !important; border-radius: 4px; background: transparent; font-weight: 500; color: var(--secondary); height: 24px; padding: 0 10px; font-size: 12.5px; }
+.seg button:not(.active):hover { background: rgba(55, 53, 47, 0.06); }
+.seg button.active { background: #fff; color: var(--label); box-shadow: rgba(15, 15, 15, 0.1) 0 0 0 1px, rgba(15, 15, 15, 0.08) 0 1px 2px; }
+.seg.seg-sm button { height: 22px; font-size: 12px; }
+
+/* 대시보드: 제목은 노션 페이지 소제목처럼, 아래 옅은 한 줄 */
+.dcol-head { border-bottom: 1px solid var(--separator); padding-bottom: 6px; }
+.dcol-title { font: 600 15px var(--body); letter-spacing: 0; }
+.stat-value { font-weight: 600; }
+.lline { stroke: var(--accent); stroke-width: 2; }
+.ldot { stroke: var(--accent); stroke-width: 2; }
+.ldot.now { fill: var(--accent); }
+.lval.now, .lmonth.now { fill: var(--label); font-weight: 600; }
+.target-bar { height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; }
+.target-line { background: var(--secondary); }
+.srow .sq { border-radius: 3px; }
+.srow, .brow { border-bottom-color: var(--separator); font-size: 13px; }
+.spct { font-weight: 600; }
+.bbar { height: 6px; border-radius: 3px; overflow: hidden; }
+.bbar i { background: var(--accent); border-radius: 3px; }
+
+/* 상품 보드: 노션 보드 - 칸 제목은 색 태그, 카드는 옅은 그림자 카드 */
+.kanban { gap: 16px; }
+.kcol { background: transparent; }
+.kcol-head { align-items: center; border-bottom: 0; padding: 2px 2px 8px; margin-bottom: 0; }
+.kcol-head b.ntag { font-size: 13px; }
+.kcount { font: 400 13px var(--body); color: var(--tertiary); }
+.kcol-btn { font-weight: 500; text-decoration: none; color: var(--secondary); padding: 2px 6px; border-radius: 4px; }
+.kcol-btn:hover { background: var(--fill); color: var(--label); }
+.klist { gap: 6px; padding: 2px 2px 12px; }
+.kcard { padding: 8px; gap: 10px; border: 0; border-radius: 6px; background: #fff; box-shadow: rgba(15, 15, 15, 0.08) 0 0 0 1px, rgba(15, 15, 15, 0.06) 0 2px 4px; transition: background .1s ease; }
+.kcard:hover { background: #fbfbfa; }
+.kphoto { border-radius: 4px; overflow: hidden; }
+.kname { font-size: 13px; font-weight: 600; }
+.korig { color: var(--secondary); font-size: 12px; }
+.kmeta { font-size: 11.5px; }
+.kprice, .kcard .kprice, .kprice-text { font-weight: 600; }
+.kcard .kprice:focus { border-bottom-color: var(--accent); }
+.kdel { border-radius: 4px; right: 4px; top: 4px; box-shadow: var(--shadow); }
+.kadv, .kback { border-radius: 4px; border-color: var(--control-border); }
+.kadv:hover { background: var(--fill); border-color: var(--control-border); color: var(--label); }
+.kback:hover { background: var(--fill); }
+.kshippop { border-radius: 6px; }
+
+/* 노션 색 태그 */
+.ntag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; font-size: 12.5px; font-weight: 400; line-height: 20px; white-space: nowrap; }
+.ntag.gray { background: #e3e2e0; color: #32302c; }
+.ntag.orange { background: #fadec9; color: #49290e; }
+.ntag.yellow { background: #fdecc8; color: #402c1b; }
+.ntag.green { background: #dbeddb; color: #1c3829; }
+.ntag.blue { background: #d3e5ef; color: #183347; }
+.ntag.red { background: #ffe2dd; color: #5d1715; }
+.ntag.purple { background: #e8deee; color: #412454; }
+/* 사진 위 작은 상태 태그 */
+.ktag { left: 4px; top: 4px; max-width: calc(100% - 8px); padding: 1px 5px; border-radius: 4px; font: 500 9.5px var(--body); letter-spacing: 0; background: #e3e2e0; color: #32302c; }
+.ktag.need { background: #fdecc8; color: #402c1b; }
+.ktag.err { background: #ffe2dd; color: #5d1715; }
+.ktag.done, .ktag.ready { background: #dbeddb; color: #1c3829; }
+.ktag.sold { background: #d3e5ef; color: #183347; }
+
+/* 팝오버 · 모달 · 칩 */
+.alerts-popup { left: auto; right: 24px; top: 52px; bottom: auto; border: 0; border-radius: 8px; box-shadow: var(--shadow); background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 6px 10px; }
+.alert-action { border-radius: 4px; background: var(--accent); font: 500 12px var(--body); padding: 3px 9px; }
+.alert-action:hover { background: var(--accent-hover); }
+.modal-card { border-radius: 10px; box-shadow: var(--shadow); }
+.chip { border-radius: 4px; background: #e3e2e0; border: 0; color: #32302c; padding: 1px 2px 1px 7px; }
+.candidate { border-radius: 4px; border-color: var(--control-border); }
+.candidate:hover { background: var(--fill); }
+.badge { border-radius: 4px; background: #e3e2e0; color: #32302c; }
+.spop { border-radius: 8px; border: 0; box-shadow: var(--shadow); }
+.spop-item { border-radius: 4px; }
+.spop-item:hover, .spop-item:first-of-type:not(:hover):only-of-type { background: var(--fill); color: var(--label); }
+.sbrand { border-radius: 6px; border: 1px solid var(--separator); background: var(--field-bg); }
+.sbrand:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: #fff; }
+.sbrand input { border: 0; background: transparent; }
+.sbrand input:focus { box-shadow: none; }
+.sbrand .chip { background: #e3e2e0; }
+.wphoto, .stile .wphoto { border-radius: 6px; }
+.wtile:hover .wphoto { box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.1), 0 4px 12px rgba(15, 15, 15, 0.1); outline: 0; }
+.wtag { left: 6px; top: 6px; bottom: auto; border-radius: 4px; background: rgba(255, 255, 255, 0.92); color: var(--label); font: 500 11px var(--body); padding: 1px 6px; }
+.wprice { font: 600 13.5px var(--body); }
+.wremove, .swish { border-radius: 50%; }
+.row-remove { border-radius: 4px; }
+.manual-image-preview { border-radius: 4px; }
+.item-table th { font: 500 12.5px var(--body); color: var(--secondary); border-bottom: 1px solid var(--separator); letter-spacing: 0; }
+.item-table td { border-bottom-color: var(--separator); }
+.item-table tbody tr:hover td { background: rgba(55, 53, 47, 0.03); }
+.item-table tbody tr:hover a { color: var(--label); text-decoration: underline; }
+.fbrands .item-table td:first-child { border-radius: 4px 0 0 4px; }
+.fbrands .item-table td:last-child { border-radius: 0 4px 4px 0; }
+.fbrands .item-table tr.selected td { background: var(--accent-soft); }
+.fbrands .item-table tr.selected td:first-child { box-shadow: none; }
+.fsave { height: 32px; }
+
+/* ---- 노션 다듬기: 글자 크기 단계(11 · 12 · 13 · 14 · 15)와 칸 높이(32)를 맞춘다 ---- */
+/* 보조 글씨는 12, 아주 작은 표시만 11 */
+.stat-label, .stat-sub, .dcol-note, .fx-rate-chip, .ksum, .kcol-btn, .smeta, .hint { font-size: 12px; }
+.brank, .lval, .lmonth { font-size: 11px; }
+.dstats { gap: 24px; padding: 18px 0 24px; }
+.stat-value small { font-size: 13px; }
+.lbg .stat-sub { margin-top: 4px; }
+/* 보드 칸 제목: 태그 글씨는 보통 굵기, 개수는 태그와 가운데 맞춤 */
+.kcol-head { gap: 6px; padding: 0 2px 10px; }
+.kcol-head b.ntag { font-weight: 500; }
+.kcount { font-size: 12.5px; line-height: 20px; }
+.kcol-btn { margin-left: 2px; line-height: 16px; }
+.kmeta { margin-top: 2px; }
+.ktag { font-size: 10px; }
+/* 위쪽 입력 줄(링크 · 검색 조건 · 필터 추가)은 모두 높이 32 */
+.add-row input, .add-row .add-side { height: 32px; }
+.sbar > input, .sbar select, .sprice input, .fadd input { height: 32px; }
+.sbrand { min-height: 32px; padding: 2px 6px; }
+.sbrand input { height: 26px; }
+.sbar .seg { height: 32px; align-items: center; }
+.sbar .seg button { height: 28px; }
+.sbar { gap: 8px; }
+.wtag { box-shadow: rgba(15, 15, 15, 0.1) 0 0 0 1px; }
+.wprice { margin-top: 8px; }
+/* 필터 페이지: 제목은 대시보드 제목과 같은 크기, 표 줄은 조금 낮게 */
+.page-title { font-size: 15px; }
+.page-title .muted { font-size: 13px; color: var(--secondary); }
+.item-table td { padding: 5px 8px; }
+.item-table td .price-input { padding: 3px 6px; }
+.fbrands .item-table .price-input { background-color: transparent; }
+.fbrands .item-table tr:hover .price-input, .fbrands .item-table .price-input:focus { background-color: #fff; }
+.inline-row input { height: 32px; }
+.inline-row .btn-ghost, .inline-row .btn-primary { height: 32px; padding: 0 12px; }
+.fsec .chips { margin-bottom: 4px; }
+.fsec .page-title, .fhead .page-title { margin-bottom: 12px; }
+/* 판매가 칸은 글자 길이만큼만 차지해서 마진%가 바로 옆에 붙는다 */
+.kprice, .kcard .kprice { field-sizing: content; width: auto; min-width: 3ch; }
+.kmargin { margin-left: 6px; }
+/* 사진 위 삭제 ✕: 칸 정가운데 */
+.kdel { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; line-height: 0; }
+.kdel svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* 업로드전 준비 표시: 사진 왼쪽 위 점 하나(초록 = 준비 완료, 빨강 = 아직) */
+.kdot { position: absolute; left: 5px; top: 5px; z-index: 1; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.kdot.ready { background: #4dab9a; }
+.kdot.need { background: #e16259; }
+/* 위 메뉴 줄: 글자들을 세로 가운데에 */
+.topnav { align-items: center; }
+.nav-link { align-self: center; margin-bottom: 0; align-items: center; }
+.nav-chev { margin-bottom: 0; }
+.nav-menu { top: calc(100% + 6px); }
+.topbar-right { align-self: center; padding-bottom: 0; }
+/* 재고 구성: 위 숫자들과 붙여서 작은 제목 줄 + 막대 + 단계별 줄 */
+.dstats { padding-bottom: 20px; }
+.scap { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); margin-bottom: 8px; }
+.target-bar { margin-top: 0; height: 8px; }
+.slist { margin: 8px 0 24px; }
+.srow { height: 32px; grid-template-columns: minmax(0, 1fr) 48px 56px 44px; }
+.srow b { font-weight: 500; }
+.srow em { color: var(--tertiary); }
+.srow .sq { width: 8px; height: 8px; border-radius: 2px; margin-right: 10px; vertical-align: 0; }
