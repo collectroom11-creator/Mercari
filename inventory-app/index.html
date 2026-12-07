@@ -26,12 +26,6 @@
       </nav>
       <div class="topbar-right">
         <!-- 지금 보고 있는 페이지에만 보이는 툴바 버튼 (data-for = 페이지 id) -->
-        <button id="monthlyViewBtn" class="btn-ghost btn-sm page-action" data-for="tab-list" hidden>월별 정리</button>
-        <span id="ledgerImportResult" class="hint-inline page-action" data-for="page-ledger" hidden></span>
-        <button id="ledgerStatementBtn" class="btn-primary btn-sm page-action" data-for="page-ledger" hidden>명세서 넣기</button>
-        <button id="ledgerImportBtn" class="btn-ghost btn-sm page-action" data-for="page-ledger" hidden>백업 불러오기</button>
-        <button id="ledgerExportBtn" class="btn-ghost btn-sm page-action" data-for="page-ledger" hidden>백업 내보내기</button>
-        <button id="filterSaveBtn" class="btn-primary btn-sm page-action" data-for="page-filters" hidden>저장</button>
         <div id="fxRateChip" class="fx-rate-chip" hidden></div>
         <button id="alertsBtn" class="icon-btn" title="알림"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0v4l1.5 2.5h-13L5 12Z"/><path d="M8 16.5a2 2 0 0 0 4 0"/></svg><span id="alertsBadge" class="nbadge" hidden>0</span></button>
       </div>
@@ -77,6 +71,7 @@
           <div class="add-card">
             <div class="add-row">
               <input id="urlInput" placeholder="켄즈포스트 상품 링크를 붙여넣고 Enter">
+              <button id="monthlyViewBtn" class="btn-ghost add-side">월별 정리</button>
             </div>
             <p id="fetchResult" class="hint"></p>
 

@@ -43,7 +43,7 @@ function openFilesWindow() {
     backgroundColor: "#FFFFFF",
     webPreferences: { preload: path.join(ROOT, "preload.js") },
   });
-  filesWindow.loadFile("files.html");
+  filesWindow.loadFile(path.join(__dirname, "..", "files.html"));
   filesWindow.on("closed", () => {
     filesWindow = null;
   });

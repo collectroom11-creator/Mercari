@@ -196,45 +196,46 @@ window.addEventListener("message", (e) => {
   placeLedgerFrame();
 });
 window.addEventListener("resize", () => ledgerModalOpen && placeLedgerFrame());
-document.getElementById("ledgerImportBtn").addEventListener("click", async () => {
-  const result = document.getElementById("ledgerImportResult");
-  const r = await window.api.ledgerImport();
-  if (r.canceled) return;
-  if (!r.ok) {
-    result.textContent = `불러오기 실패: ${r.error}`;
-    return;
-  }
-  result.textContent = `거래 ${r.transactionCount.toLocaleString()}건을 불러왔어요`;
-  document.getElementById("ledgerFrame").contentWindow.location.reload();
-});
+// 명세서·백업 버튼은 가계부(iframe) 기록 탭 아래에 있다. 누르면 여기로 부탁이 오고, 진행·결과 글을 돌려준다.
+// 불러오기·명세서 넣기는 가계부를 새로 읽으므로, 다시 열린 뒤에도 마지막 결과 글을 다시 보낸다.
+let ledgerResult = "";
+let ledgerBusy = false;
+function setLedgerResult(text, busy = false) {
+  ledgerResult = text;
+  ledgerBusy = busy;
+  ledgerFrame.contentWindow.postMessage({ ledgerResult, ledgerBusy }, "*");
+}
+ledgerFrame.addEventListener("load", () => ledgerResult && setLedgerResult(ledgerResult, ledgerBusy));
+const reloadLedger = () => ledgerFrame.contentWindow.location.reload();
 
-// 명세서 넣기: 카드 승인내역·통장 xls, 카드 명세서 pdf를 고르면 Claude가 대조해서 바로 반영한다.
-document.getElementById("ledgerStatementBtn").addEventListener("click", async (e) => {
-  const btn = e.currentTarget;
-  const result = document.getElementById("ledgerImportResult");
-  btn.disabled = true;
-  result.textContent = "명세서와 대조하는 중… (몇 분 걸려요)";
-  const r = await window.api.ledgerStatement();
-  btn.disabled = false;
-  if (r.canceled) {
-    result.textContent = "";
-    return;
-  }
-  if (!r.ok) {
-    result.textContent = `명세서 넣기 실패: ${r.error}`;
-    return;
-  }
-  result.textContent = `추가 ${r.added} · 수정 ${r.updated} · 삭제 ${r.removed}${r.questions.length ? ` · 확인 필요 ${r.questions.length}건` : ""}`;
-  document.getElementById("ledgerFrame").contentWindow.location.reload();
-  const lines = [r.summary, ...(r.questions.length ? ["", "확인이 필요한 것:", ...r.questions.map((q) => `· ${q}`)] : []), ...(r.skipped.length ? ["", "형식이 맞지 않아 안 넣은 것:", ...r.skipped.map((s) => `· ${s}`)] : [])];
-  if (r.questions.length || r.skipped.length) alert(lines.join("\n"));
-});
-
-document.getElementById("ledgerExportBtn").addEventListener("click", async () => {
-  const result = document.getElementById("ledgerImportResult");
-  const r = await window.api.ledgerExport();
-  if (r.canceled) return;
-  result.textContent = r.ok ? `거래 ${r.transactionCount.toLocaleString()}건을 ${r.fileName}에 저장했어요` : `내보내기 실패: ${r.error}`;
+const ledgerActions = {
+  async import() {
+    const r = await window.api.ledgerImport();
+    if (r.canceled) return;
+    if (!r.ok) return setLedgerResult(`불러오기 실패: ${r.error}`);
+    setLedgerResult(`거래 ${r.transactionCount.toLocaleString()}건을 불러왔어요`);
+    reloadLedger();
+  },
+  // 명세서 넣기: 카드 승인내역·통장 xls, 카드 명세서 pdf를 고르면 Claude가 대조해서 바로 반영한다.
+  async statement() {
+    setLedgerResult("명세서와 대조하는 중… (몇 분 걸려요)", true);
+    const r = await window.api.ledgerStatement();
+    if (r.canceled) return setLedgerResult("");
+    if (!r.ok) return setLedgerResult(`명세서 넣기 실패: ${r.error}`);
+    setLedgerResult(`추가 ${r.added} · 수정 ${r.updated} · 삭제 ${r.removed}${r.questions.length ? ` · 확인 필요 ${r.questions.length}건` : ""}`);
+    reloadLedger();
+    const lines = [r.summary, ...(r.questions.length ? ["", "확인이 필요한 것:", ...r.questions.map((q) => `· ${q}`)] : []), ...(r.skipped.length ? ["", "형식이 맞지 않아 안 넣은 것:", ...r.skipped.map((s) => `· ${s}`)] : [])];
+    if (r.questions.length || r.skipped.length) alert(lines.join("\n"));
+  },
+  async export() {
+    const r = await window.api.ledgerExport();
+    if (r.canceled) return;
+    setLedgerResult(r.ok ? `거래 ${r.transactionCount.toLocaleString()}건을 ${r.fileName}에 저장했어요` : `내보내기 실패: ${r.error}`);
+  },
+};
+window.addEventListener("message", (e) => {
+  if (e.source !== ledgerFrame.contentWindow || !e.data || !ledgerActions[e.data.ledgerAction] || ledgerBusy) return;
+  ledgerActions[e.data.ledgerAction]();
 });
 
 // ---- 알림 팝업 (업로드 며칠째 + 찜 가격 인하) ----
@@ -727,7 +728,7 @@ function chipList(words, makeAttrs) {
 }
 
 // 왼쪽: 브랜드 목록(가격 상한, 제외 키워드 개수). 줄을 누르면 오른쪽에 그 브랜드의 제외 키워드.
-// 오른쪽 위는 모든 브랜드에 적용되는 공통 제외 키워드. 저장은 툴바 버튼.
+// 오른쪽 위는 모든 브랜드에 적용되는 공통 제외 키워드. 저장은 오른쪽 칸 맨 아래 버튼.
 let selectedFilterBrand = null;
 
 function renderFilterPage(message = "") {
@@ -770,9 +771,11 @@ function renderFilterPage(message = "") {
           <div class="fscroll chips">${selWords.length ? chipList(selWords, (i) => `data-del-bkw="${escapeHtml(sel)}" data-idx="${i}"`) : `<p class="hint">이 브랜드만 따로 빼고 싶은 단어가 있으면 추가하세요</p>`}</div>
           <div class="inline-row"><input placeholder="${escapeHtml(sel)} 제외 키워드 추가" data-bkw-input="${escapeHtml(sel)}"><button class="btn-ghost btn-sm" data-add-bkw="${escapeHtml(sel)}">추가</button></div>` : `<p class="hint">브랜드를 추가하세요</p>`}
         </section>
+        <button id="filterSaveBtn" class="btn-primary fsave">저장</button>
       </div>
     </div>`;
   bindFilterPage();
+  page.querySelector("#filterSaveBtn").addEventListener("click", saveFilters);
 }
 
 function setFilterMsg(text, ok) {
@@ -861,8 +864,8 @@ function bindFilterPage() {
   );
 }
 
-// 저장 버튼은 툴바에 고정이라 한 번만 연결한다.
-document.getElementById("filterSaveBtn").addEventListener("click", async () => {
+// 저장: 오른쪽 칸 맨 아래 버튼. 페이지를 다시 그릴 때마다 renderFilterPage가 연결한다.
+async function saveFilters() {
     if (!filterDraft) return;
     // 키워드가 하나도 없는 브랜드별 항목은 저장하지 않는다.
     const toSave = structuredClone(filterDraft);
@@ -876,7 +879,7 @@ document.getElementById("filterSaveBtn").addEventListener("click", async () => {
     if (r.ok && r.unchanged) return setFilterMsg("바뀐 내용이 없어요", true);
     if (r.ok) return setFilterMsg("저장됐어요. 1분 안에 알림에 반영돼요", true);
   setFilterMsg(r.errors ? r.errors.join(" / ") : `저장 실패: ${r.error}`, false);
-});
+}
 pageRenderers["page-filters"] = loadFilterPage;
 
 renderDashboard();

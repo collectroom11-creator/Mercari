@@ -531,6 +531,18 @@
   .entry-form input, .entry-form select, .date-picker-btn{ border: 1px solid var(--separator); background: #fff; }
   .entry-form input:focus, .entry-form select:focus, .kw-add-input:focus, .cat-add-row input:focus{ box-shadow: none; border-color: #000; }
   .date-popover, .autocomplete, .cat-filter-popover{ border: 1px solid var(--separator); box-shadow: 0 10px 24px rgba(0,0,0,.08); }
+  /* 명세서·백업 (기록 탭 맨 아래) */
+  /* 기록 탭이 열려 있으면 왼쪽 칸을 끝까지 늘리고, 명세서·백업 버튼은 그 맨 밑에 붙인다 */
+  .col-left:has(#leftPanelRecord.active){ align-self: stretch; display: flex; flex-direction: column; }
+  .data-tools{ margin-top: auto; padding-top: 20px; display: flex; flex-direction: column; gap: 6px; }
+  .dt-btn{ height: 32px; border: 1px solid var(--separator); background: #fff; font-size: 12px; font-weight: 700; color: #000; }
+  .dt-btn:hover:not(:disabled){ border-color: #000; }
+  .dt-btn.k{ background: #000; border-color: #000; color: #fff; }
+  .dt-btn.k:hover:not(:disabled){ background: #333; }
+  .dt-btn:disabled{ opacity: .45; }
+  .dt-two{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .dt-result{ font-size: 11.5px; color: var(--secondary); line-height: 1.5; min-height: 17px; }
+  .dt-result:empty{ display: none; }
 </style>
 <!-- 재고관리 앱 안에서 열릴 때: 앱 저장소(preload의 __ledgerStorage)를 window.storage로 연결 -->
 <script>if (window.__ledgerStorage) Object.defineProperty(window, "storage", { value: window.__ledgerStorage, configurable: true, writable: true });</script>
@@ -586,6 +598,16 @@
             <span class="proof-toggle-label">증빙</span>
           </label>
         </div>
+      </div>
+
+      <!-- 명세서·백업: 실제 처리는 바깥 재고 앱(shop.js)이 하고, 결과 글은 여기로 돌려준다 -->
+      <div class="data-tools">
+        <div id="dtResult" class="dt-result"></div>
+        <div class="dt-two">
+          <button type="button" class="dt-btn" data-ledger-action="import">백업 불러오기</button>
+          <button type="button" class="dt-btn" data-ledger-action="export">백업 내보내기</button>
+        </div>
+        <button type="button" class="dt-btn" data-ledger-action="statement">명세서 넣기</button>
       </div>
     </div>
 
@@ -2116,6 +2138,14 @@ function init(){
   $("modalCloseBtn").addEventListener("click", closeMonthModal);
   $("modalExportBtn").addEventListener("click", exportModalToExcel);
   $("btnOpenAllModal").addEventListener("click", openAllModal);
+  // 명세서·백업 버튼: 바깥 재고 앱에 부탁하고, 진행·결과 글을 받아 아래에 보여준다
+  document.querySelectorAll("[data-ledger-action]").forEach((b) =>
+    b.addEventListener("click", () => window.parent.postMessage({ ledgerAction: b.dataset.ledgerAction }, "*")));
+  window.addEventListener("message", (e) => {
+    if (!e.data || !("ledgerResult" in e.data)) return;
+    $("dtResult").textContent = e.data.ledgerResult || "";
+    document.querySelectorAll("[data-ledger-action]").forEach((b) => (b.disabled = !!e.data.ledgerBusy));
+  });
   // 상세 창이 열리고 닫힐 때 바깥(재고 앱 창)에 알린다 → 바깥이 이 iframe을 창 전체로 키워 상세 창을 한가운데 둔다
   new MutationObserver(() => {
     window.parent.postMessage({ ledgerModal: $("monthModalOverlay").classList.contains("open") }, "*");

@@ -160,6 +160,8 @@ function renderTabs() {
     dot.title = st.label;
     name.append(dot, document.createTextNode(t.folder || "제품명 없음"));
     text.appendChild(name);
+    // 2줄: 원래 메루카리 제목(상품 보드 카드처럼)
+    if (t.mercariTitle) text.appendChild(el("div", "t-orig", t.mercariTitle));
     const sub = el("div", "t-sub");
     sub.appendChild(el("span", "", `사진 ${t.photos.numbered.length + t.photos.thumbs.length + t.photos.others.length}`));
     // 업로드를 마친 플랫폼만 표시한다(후루츠만 올리고 인스타가 남은 경우 등).
@@ -498,7 +500,9 @@ function renderDetail() {
   }
   // 그레일드 상품 페이지처럼: 세로 썸네일 | 큰 사진 | 정보·올리기. 사진과 정보를 한 화면에서 같이 본다.
   const pv = el("div", "pv");
-  pv.appendChild(photoStrip(t));
+  // 사진이 하나도 없으면 왼쪽 세로 썸네일 줄을 아예 빼고 큰 사진 칸을 넓게 쓴다
+  if (allPhotos(t).length) pv.appendChild(photoStrip(t));
+  else pv.classList.add("no-strip");
   pv.appendChild(photoViewer(t));
   const info = el("div", "pinfo");
   info.appendChild(headPart(t));
@@ -664,9 +668,6 @@ function photoStrip(t) {
     });
   });
   t.photos.others.forEach((n) => add(n, n.replace(/\.[^.]+$/, ""), false));
-  const plus = el("div", "strip-add", "+");
-  plus.title = "파인더에서 사진을 큰 사진 칸에 끌어다 놓으면 추가돼요";
-  strip.appendChild(plus);
   return strip;
 }
 

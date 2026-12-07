@@ -1,5 +1,5 @@
 // inventory-app/ipc/shop.js - main.js에서 나눈 부분
-const { app, ipcMain, dialog } = require("electron");
+const { app, ipcMain, dialog, Notification } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { listItems } = require("../store");
@@ -58,11 +58,42 @@ ipcMain.handle("get-monthly-sales", () => computeMonthlySales(listItems(mainM.DB
 ipcMain.handle("get-alerts", () => {
   const state = loadAlertsState();
   const acked = new Set(state.ackedDrops);
-  return {
+  const alerts = {
     ages: computeAgeAlerts(listItems(mainM.DB_FILE), state.seenAges),
     drops: loadDrops(WISHLIST_DROPS_FILE).filter((d) => !acked.has(d.dropId)).reverse(),
   };
+  signalAlerts(alerts, state);
+  return alerts;
 });
+
+// 쌓인 알림 수를 Dock 아이콘 빨간 숫자로, 처음 보는 알림은 맥 알림 센터로 보낸다.
+// 한 번 보낸 알림은 alerts-state.json의 notified에 적어 두고 다시 보내지 않는다(앱을 껐다 켜도).
+// 맥 알림을 누르면 재고 앱 창을 앞으로 가져온다.
+function signalAlerts({ ages, drops }, state) {
+  const count = ages.length + drops.length;
+  if (app.dock) app.dock.setBadge(count ? String(count) : "");
+  const yen = (n) => `¥${Number(n).toLocaleString()}`;
+  const notified = new Set(state.notified || []);
+  const fresh = [
+    ...ages.map((a) => ({ key: `age:${a.id}:${a.step}`, title: `업로드 ${a.days}일째 안 팔렸어요`, body: a.title })),
+    ...drops.map((d) => ({ key: `drop:${d.dropId}`, title: `찜 상품 가격 인하 ${yen(d.oldPrice)} → ${yen(d.newPrice)}`, body: d.title })),
+  ].filter((x) => !notified.has(x.key));
+  if (!fresh.length) return;
+  if (Notification.isSupported()) {
+    // 한꺼번에 많이 생기면 하나로 묶어서 보낸다.
+    const list = fresh.length > 3 ? [{ title: `새 알림 ${fresh.length}개`, body: fresh.map((x) => x.body).slice(0, 4).join(" · ") }] : fresh;
+    for (const { title, body } of list) {
+      const n = new Notification({ title, body });
+      n.on("click", () => {
+        const w = appState.mainWindow;
+        if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+      });
+      n.show();
+    }
+  }
+  state.notified = [...notified, ...fresh.map((x) => x.key)].slice(-500);
+  saveAlertsState(state);
+}
 // 알림창을 닫으면 그때 보여준 "업로드 며칠째" 알림을 본 것으로 저장한다.
 ipcMain.handle("seen-ages", (event, list) => {
   const state = loadAlertsState();

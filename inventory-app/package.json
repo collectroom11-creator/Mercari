@@ -4,7 +4,9 @@
   "private": true,
   "main": "main.js",
   "scripts": {
+    "prestart": "node scripts/brand-electron.js && node scripts/build-app.js",
     "start": "electron .",
+    "postinstall": "node scripts/brand-electron.js && node scripts/build-app.js",
     "test": "node --test tests/*.test.js"
   },
   "devDependencies": {

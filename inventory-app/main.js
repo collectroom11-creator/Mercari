@@ -60,7 +60,7 @@ function createMainWindow() {
     // window.storage가 필요해서 하위 프레임에도 preload를 돌린다.
     webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegrationInSubFrames: true },
   });
-  appState.mainWindow.loadFile("index.html");
+  appState.mainWindow.loadFile(path.join(__dirname, "index.html")); // 앱 번들(~/Applications)에서 켜도 이 폴더 파일을 읽게
   appState.mainWindow.once("ready-to-show", async () => {
     // 실제로 렌더링된 폭을 직접 확인해서, 디스플레이 배율 때문에 목표보다
     // 좁게 나왔으면 그 배율만큼 보정해서 다시 맞춘다.
