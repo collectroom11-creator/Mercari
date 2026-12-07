@@ -305,12 +305,6 @@ function buildCard(item) {
     tag.className = "ktag sold";
     tag.textContent = "SOLD";
     photo.appendChild(tag);
-  } else if (tab && tab.stage) {
-    // 업로드전은 글자 없이 점 하나: 초록 = 준비 완료, 빨강 = 아직
-    const dot = document.createElement("span");
-    dot.className = "kdot " + (ready ? "ready" : "need");
-    dot.title = ready ? "업로드 준비 완료" : "업로드 준비 안 됨";
-    photo.appendChild(dot);
   }
 
   const body = document.createElement("div");
@@ -342,6 +336,13 @@ function buildCard(item) {
   const name = document.createElement("div");
   name.className = "kname";
   name.textContent = item.uploadFolder || item.title;
+  // 업로드전: 상품명 앞 작은 점(노션 상태 점처럼) - 초록 = 준비 완료, 빨강 = 아직
+  if (!sold && tab && tab.stage) {
+    const dot = document.createElement("span");
+    dot.className = "kdot " + (ready ? "ready" : "need");
+    dot.title = ready ? "업로드 준비 완료" : "업로드 준비 안 됨";
+    name.prepend(dot);
+  }
   const orig = document.createElement("div");
   orig.className = "korig";
   orig.textContent = item.uploadFolder ? item.title : " ";
