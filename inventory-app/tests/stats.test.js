@@ -38,8 +38,8 @@ test("computeShopStats: 재고원가 합 = 안 팔린 상품(배송전/업로드
 
 test("computeMonthlySales: 첫 판매월부터 이번 달까지 오래된 순", () => {
   assert.deepEqual(computeMonthlySales(items, { now }), [
-    { month: "2026-09", revenue: 150000, profit: 50000 },
-    { month: "2026-10", revenue: 584000, profit: 228455 },
+    { month: "2026-09", revenue: 150000, profit: 50000, count: 1 },
+    { month: "2026-10", revenue: 584000, profit: 228455, count: 3 },
   ]);
 });
 

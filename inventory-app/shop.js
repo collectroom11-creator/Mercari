@@ -1,4 +1,4 @@
-// 샵 운영 툴 화면: 왼쪽 사이드바 메뉴, 대시보드, 알림, 찜 목록, 메루카리 필터, 가계부.
+// 샵 운영 툴 화면: 위쪽 가로 메뉴, 대시보드, 알림, 찜 목록, 메루카리 필터, 가계부.
 // 재고 입력 보드는 renderer.js가 담당한다.
 
 const won = (n) => `${Math.round(n).toLocaleString()}원`;
@@ -8,198 +8,148 @@ const parseNum = (s) => Number(String(s).replace(/[^\d]/g, "")) || 0;
 const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-// ---- 왼쪽 사이드바 메뉴 ----
+// ---- 위쪽 가로 메뉴 ----
 const pageRenderers = {};
 
-// 매입 아래에 검색·찜·필터 하위 메뉴가 있다. 상위 "매입" 줄은 검색으로 가는 바로가기.
-function setSubsExpanded(parent, on) {
-  parent.classList.toggle("expanded", on);
-  parent.setAttribute("aria-expanded", on ? "true" : "false");
+const navDrop = document.querySelector(".nav-drop");
+const navParent = document.querySelector(".nav-parent");
+function setNavMenu(open) {
+  navDrop.classList.toggle("open", open);
+  navParent.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 function showPage(pageId) {
-  const links = document.querySelectorAll(".side-link[data-page]");
+  const links = document.querySelectorAll(".nav-link[data-page], .nav-sub[data-page]");
   links.forEach((l) => l.classList.toggle("active", l.dataset.page === pageId));
-  // 하위 메뉴(검색·찜·필터)에 있으면 상위 "매입" 줄에 옅은 색을 깔고 메뉴를 펼친다
-  document.querySelectorAll(".side-parent").forEach((p) => {
-    const inside = !!p.nextElementSibling.querySelector(`.side-sub[data-page="${pageId}"]`);
-    p.classList.toggle("open", inside);
-    if (inside) setSubsExpanded(p, true);
-  });
+  // 검색·찜·필터에 있으면 위 메뉴의 "매입"에 밑줄
+  navParent.classList.toggle("active", !!navDrop.querySelector(`.nav-sub[data-page="${pageId}"]`));
+  setNavMenu(false);
   document.querySelectorAll(".content-body .page").forEach((p) => p.classList.toggle("active", p.id === pageId));
-  const link = [...links].find((l) => l.dataset.page === pageId);
-  document.getElementById("pageTitle").textContent = link ? link.textContent.trim() : "";
   document.querySelectorAll(".page-action").forEach((b) => (b.hidden = b.dataset.for !== pageId));
+  document.body.dataset.page = pageId;
   if (pageRenderers[pageId]) pageRenderers[pageId]();
 }
 
-document.querySelectorAll(".side-link[data-page]").forEach((link) => {
+document.querySelectorAll(".nav-link[data-page], .nav-sub[data-page]").forEach((link) => {
   link.addEventListener("click", () => showPage(link.dataset.page));
 });
-// "매입"은 드롭다운: 누르면 펼치고/접는다 (페이지는 안 바뀜)
-document.querySelectorAll(".side-parent").forEach((p) => {
-  p.addEventListener("click", () => setSubsExpanded(p, !p.classList.contains("expanded")));
+// "매입"은 드롭다운: 누르면 메뉴가 펼쳐지고, 밖을 누르면 닫힌다
+navParent.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setNavMenu(!navDrop.classList.contains("open"));
 });
-
-// 사이드바 숨기기/보이기 (툴바 버튼, ⌘⌃S). 마지막 상태는 이 컴퓨터에 기억한다.
-function setSidebarHidden(hidden) {
-  document.body.classList.toggle("sidebar-hidden", hidden);
-  try { localStorage.setItem("sidebarHidden", hidden ? "1" : "0"); } catch {}
-}
-try { setSidebarHidden(localStorage.getItem("sidebarHidden") === "1"); } catch {}
-document.getElementById("sidebarToggle").addEventListener("click", () =>
-  setSidebarHidden(!document.body.classList.contains("sidebar-hidden"))
-);
-document.addEventListener("keydown", (e) => {
-  if (e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    setSidebarHidden(!document.body.classList.contains("sidebar-hidden"));
-  }
+document.addEventListener("click", (e) => {
+  if (!navDrop.contains(e.target)) setNavMenu(false);
 });
-
-// 창이 비활성이면 사이드바 선택 표시를 회색으로(맥 기본 앱과 같은 동작)
-window.addEventListener("blur", () => document.body.classList.add("inactive"));
-window.addEventListener("focus", () => document.body.classList.remove("inactive"));
-document.body.classList.toggle("inactive", !document.hasFocus()); // 백그라운드에서 열렸을 때
-
-// 최신 macOS처럼 툴바 아래 구분선은 평소엔 없고, 본문을 스크롤했을 때만 보인다.
-const contentBody = document.querySelector(".content-body");
-contentBody.addEventListener("scroll", () => {
-  document.querySelector(".toolbar").classList.toggle("scrolled", contentBody.scrollTop > 0);
-});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setNavMenu(false); });
 
 // 큰 숫자: 숫자는 크게(semibold), 단위(원, %)는 작은 회색으로 따로 붙인다.
 const bigNum = (n, unit) => `${Math.round(n).toLocaleString()}<small>${unit}</small>`;
-// 차트 색은 다크 모드에 따라 바뀌는 CSS 변수를 그대로 쓴다.
-const cssVar = (name) => `var(${name})`;
 
 // ---- 대시보드 ----
-const STATUS_COLORS = { 배송전: "var(--tertiary)", 업로드전: "var(--warning)", 판매중: "var(--accent)" };
+// 단계별 재고 막대는 무채색 3단계 (판매중이 가장 진하게)
+const STATUS_COLORS = { 배송전: "#cfcfcf", 업로드전: "#8a8a8a", 판매중: "#000" };
 let brandMixData = null;
-let brandMixMode = "count";
 
 async function renderDashboard() {
   const [s, months, mix] = await Promise.all([window.api.getShopStats(), window.api.getMonthlySales(), window.api.getBrandMix()]);
   const cur = months[months.length - 1] || { revenue: 0, profit: 0 };
   const prev = months[months.length - 2];
-  // 지난달 대비: 화살표 + 차이. 지난달이 0이면 비교하지 않는다.
+  // 지난달 대비: 화살표 + 차이. 지난달이 없으면 비교하지 않는다.
   const vsPrev = (key) => {
     if (!prev) return "";
     const diff = cur[key] - prev[key];
     if (diff === 0) return " · 지난달과 같음";
-    return ` · 지난달보다 <span class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${shortWon(Math.abs(diff))}</span>`;
+    return ` · 지난달 <span class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"}${shortWon(Math.abs(diff))}</span>`;
   };
   const marginPct = s.monthRevenue > 0 ? Math.round((s.monthProfit / s.monthRevenue) * 100) : null;
+  const set = (id, html) => (document.getElementById(id).innerHTML = html);
 
-  document.getElementById("revenueHero").innerHTML = bigNum(s.monthRevenue, "원");
-  document.getElementById("revenueSub").innerHTML = `판매 <b>${s.monthSoldCount}건</b>${vsPrev("revenue")}`;
-  const profitHero = document.getElementById("profitHero");
-  profitHero.innerHTML = bigNum(s.monthProfit, "원");
-  profitHero.classList.toggle("negative", s.monthProfit < 0);
-  document.getElementById("profitSub").innerHTML = `${marginPct == null ? "" : `순이익률 <b>${marginPct}%</b>`}${vsPrev("profit")}`;
-
-  renderKpis(s);
-  brandMixData = mix;
-  renderBrandMix();
-
+  // 판매: 그래프 제목 줄의 이번 달 숫자
+  set("revenueHero", bigNum(s.monthRevenue, "원"));
+  set("revenueSub", `판매 <b>${s.monthSoldCount}건</b>${vsPrev("revenue")}`);
+  set("profitHero", bigNum(s.monthProfit, "원"));
+  document.getElementById("profitHero").classList.toggle("negative", s.monthProfit < 0);
+  set("profitSub", `${marginPct == null ? "" : `이익률 <b>${marginPct}%</b>`}${vsPrev("profit")}`);
   dashMonths = months;
   drawDashCharts();
+
+  // 재고
+  const count = s.stockByStatus.reduce((n, g) => n + g.count, 0);
+  const gap = s.stockCost - s.stockTargetKrw;
+  set("stockNote", `${count}개`);
+  set("marginHero", s.avgMarginPct == null ? "-" : bigNum(s.avgMarginPct, "%"));
+  set("marginSub", `판매 <b>${s.soldAvgMarginPct ?? "-"}%</b> · 재고 <b>${s.stockAvgMarginPct ?? "-"}%</b>`);
+  set("stockHero", bigNum(s.stockCost, "원"));
+  set("stockSub", `목표 ${shortWon(s.stockTargetKrw)} · ${gap < 0 ? `<span class="down">${shortWon(-gap)} 부족</span>` : gap === 0 ? "달성" : `<span class="up">${shortWon(gap)} 초과</span>`}`);
+  set("turnHero", bigNum(s.turnoverPct, "%"));
+  set("turnSub", `판매 <b>${shortWon(s.turnoverSoldCost)}</b> · 진열 <b>${shortWon(s.avgListedCost)}</b>`);
+  renderStockBar(s);
+  brandMixData = mix;
+  renderBrandMix();
 }
 
-// 창 크기가 바뀌면 그래프 칸 크기에 맞춰 다시 그린다
-let dashMonths = null;
+// 최근 6개월 그래프 두 개(매출 / 순이익). 검정 선 하나, 점마다 작은 금액, 이번 달 점만 꽉 찬 검정.
+let dashMonths = [];
 function drawDashCharts() {
-  if (!dashMonths) return;
-  renderLineChart(document.getElementById("revenueChart"), dashMonths, "revenue", cssVar("--accent"));
-  renderLineChart(document.getElementById("profitChart"), dashMonths, "profit", cssVar("--positive"));
+  renderLine(document.getElementById("revenueChart"), dashMonths, "revenue");
+  renderLine(document.getElementById("profitChart"), dashMonths, "profit");
 }
 new ResizeObserver(drawDashCharts).observe(document.getElementById("revenueChart"));
 
-// 재고 지표 3개. 재고원가는 목표(설정 stockTargetKrw, 기본 600만) 대비 모자람/넘침과 단계별 구성을 같이 보여준다.
-function renderKpis(s) {
+function renderLine(el, data, key) {
+  if (!data.length) return;
+  const W = Math.round(el.clientWidth) || 480, H = Math.round(el.clientHeight) || 250;
+  const padX = 22, padTop = 40, padBottom = 26;
+  const vals = data.map((m) => m[key]);
+  const max = Math.max(1, ...vals), min = Math.min(0, ...vals);
+  const x = (i) => padX + (i * (W - padX * 2)) / Math.max(1, data.length - 1);
+  const y = (v) => padTop + ((max - v) / (max - min || 1)) * (H - padTop - padBottom);
+  const last = data.length - 1;
+  el.innerHTML = `
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <line class="lbase" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>
+      <polyline class="lline" points="${vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>
+      ${vals.map((v, i) => `
+        <circle class="ldot${i === last ? " now" : ""}${v < 0 ? " neg" : ""}" cx="${x(i)}" cy="${y(v)}" r="${i === last ? 4 : 3}"/>
+        ${v ? `<text class="lval${i === last ? " now" : ""}${v < 0 ? " neg" : ""}" x="${x(i)}" y="${y(v) - 10}" text-anchor="middle">${shortWon(v)}</text>` : ""}
+        <text class="lmonth${i === last ? " now" : ""}" x="${x(i)}" y="${H - 6}" text-anchor="middle">${Number(data[i].month.slice(5))}월</text>`).join("")}
+    </svg>`;
+}
+
+// 재고 구성: 목표선이 있는 단계별 막대 + 단계마다 한 줄(개수 · 원가 · 비율)
+function renderStockBar(s) {
   const target = s.stockTargetKrw;
-  const gap = s.stockCost - target;
   const scale = Math.max(target, s.stockCost) || 1;
   const segs = s.stockByStatus.map((g) => `<span style="width:${(g.cost / scale) * 100}%;background:${STATUS_COLORS[g.status]}"></span>`).join("");
-  const targetLine = s.stockCost > target ? `<i class="target-line" style="left:${(target / scale) * 100}%"></i>` : "";
-  const margin = s.avgMarginPct == null ? "-" : bigNum(s.avgMarginPct, "%");
-  document.getElementById("dashKpis").innerHTML = `
-    <div class="kpi">
-      <div class="kpi-head"><span class="kpi-label">재고원가 · 목표 ${shortWon(target)}</span>
-        <span class="kpi-target ${gap < 0 ? "short" : "over"}">${gap < 0 ? `${shortWon(-gap)} 부족` : gap === 0 ? "목표 달성" : `${shortWon(gap)} 초과`}</span></div>
-      <div class="kpi-value">${bigNum(s.stockCost, "원")}</div>
-      <div class="target-bar">${segs}${targetLine}</div>
-      <div class="mix-legend">${s.stockByStatus.map((g) => `
-        <span><span class="mix-dot" style="background:${STATUS_COLORS[g.status]}"></span>${g.status}<b>${g.count}개 · ${shortWon(g.cost)}</b></span>`).join("")}
-      </div>
-    </div>
-    <div class="kpi simple">
-      <div class="kpi-label">평균 마진율</div>
-      <div class="kpi-value">${margin}</div>
-      <div class="kpi-sub">판매 <b>${s.soldAvgMarginPct ?? "-"}%</b> · 재고 <b>${s.stockAvgMarginPct ?? "-"}%</b></div>
-    </div>
-    <div class="kpi simple">
-      <div class="kpi-label">회전율 · 최근 30일</div>
-      <div class="kpi-value">${bigNum(s.turnoverPct, "%")}</div>
-      <div class="kpi-sub">판매 원가 <b>${shortWon(s.turnoverSoldCost)}</b> · 평균 진열 <b>${shortWon(s.avgListedCost)}</b></div>
+  const total = s.stockCost || 1;
+  document.getElementById("stockBar").innerHTML = `
+    <div class="target-bar">${segs}<i class="target-line" style="left:${Math.min(100, (target / scale) * 100)}%"><em>목표 ${shortWon(target)}</em></i></div>
+    <div class="slist">${s.stockByStatus.map((g) => `
+      <div class="srow"><span><i class="sq" style="background:${STATUS_COLORS[g.status]}"></i>${g.status}</span><b>${g.count}개</b><em>${shortWon(g.cost)}</em><span class="spct">${Math.round((g.cost / total) * 100)}%</span></div>`).join("")}
     </div>`;
 }
 
-// 브랜드 비율 도넛 + 오른쪽 표 (상품 수 / 재고원가 전환). 조각이나 표 줄에 올리면 그 브랜드만 진하게.
-document.querySelectorAll("#brandMixMode button").forEach((b) =>
-  b.addEventListener("click", () => {
-    brandMixMode = b.dataset.mode;
-    document.querySelectorAll("#brandMixMode button").forEach((x) => x.classList.toggle("active", x === b));
-    renderBrandMix();
-  })
-);
-
+// 브랜드: 상품 수 순위 + 가는 막대 + 그 브랜드 재고원가
 function renderBrandMix() {
   const box = document.getElementById("brandMix");
-  const mix = brandMixData && brandMixData[brandMixMode];
+  const mix = brandMixData && brandMixData.count;
   if (!mix || !mix.total) {
     box.innerHTML = `<div class="empty">재고가 없어요</div>`;
     return;
   }
-  const byCost = brandMixMode === "cost";
-  const fmt = (v) => (byCost ? shortWon(v) : `${v}개`);
-  const color = (s, i) => (s.name === "기타" ? "var(--brand-other)" : `var(--brand-${i + 1})`);
-  const pct = (v) => Math.round((v / mix.total) * 100);
-  const R = 84, r = 56, C = 84;
-  const pt = (rad, a) => [C + rad * Math.sin(a), C - rad * Math.cos(a)];
-  let a0 = 0;
-  const paths = mix.slices.map((s, i) => {
-    const a1 = a0 + (s.value / mix.total) * Math.PI * 2;
-    const end = a1 - a0 >= Math.PI * 2 ? a1 - 1e-4 : a1;
-    const large = end - a0 > Math.PI ? 1 : 0;
-    const [x0, y0] = pt(R, a0), [x1, y1] = pt(R, end), [x2, y2] = pt(r, end), [x3, y3] = pt(r, a0);
-    const d = `M${x0},${y0}A${R},${R} 0 ${large} 1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${large} 0 ${x3},${y3}Z`;
-    a0 = a1;
-    return `<path d="${d}" fill="${color(s, i)}" data-i="${i}"></path>`;
-  });
-  const totalLabel = byCost ? "지금 재고원가" : "지금 재고";
-  const center = (num, sub) => `<text x="${C}" y="${C + 2}" text-anchor="middle" class="donut-center-num">${num}</text><text x="${C}" y="${C + 22}" text-anchor="middle" class="donut-center-sub">${sub}</text>`;
-  box.innerHTML = `
-    <svg class="donut" viewBox="0 0 168 168">${paths.join("")}<g id="donutCenter">${center(fmt(mix.total), totalLabel)}</g></svg>
-    <div class="brand-legend">${mix.slices.map((s, i) => `
-      <div class="brand-row" data-i="${i}">
-        <span class="mix-dot" style="background:${color(s, i)}"></span>
-        <span class="brand-name">${escapeHtml(s.name)}</span>
-        <span class="brand-count">${fmt(s.value)}</span>
-        <span class="brand-pct">${pct(s.value)}%</span>
-      </div>`).join("")}
+  const named = mix.slices.filter((x) => x.name !== "기타");
+  const other = mix.slices.find((x) => x.name === "기타");
+  const top = Math.max(...named.map((x) => x.value), 1);
+  const row = (x, rank) => `
+    <div class="brow${rank ? "" : " other"}">
+      <span class="brank">${rank || ""}</span>
+      <span class="bname">${escapeHtml(rank ? x.name : "그 외 브랜드")}</span>
+      <span class="bbar"><i style="width:${rank ? (x.value / top) * 100 : 0}%"></i></span>
+      <span class="bval">${x.count}개</span>
+      <span class="bcost">${shortWon(x.cost || 0)}</span>
     </div>`;
-  const centerEl = box.querySelector("#donutCenter");
-  const focus = (i) => {
-    box.classList.toggle("focus", i != null);
-    box.querySelectorAll("[data-i]").forEach((el) => el.classList.toggle("on", el.dataset.i === String(i)));
-    const s = mix.slices[i];
-    centerEl.innerHTML = s ? center(`${pct(s.value)}%`, `${escapeHtml(s.name)} ${fmt(s.value)}`) : center(fmt(mix.total), totalLabel);
-  };
-  box.querySelectorAll("[data-i]").forEach((el) => {
-    el.addEventListener("mouseenter", () => focus(Number(el.dataset.i)));
-    el.addEventListener("mouseleave", () => focus(null));
-  });
+  box.innerHTML = named.map((x, i) => row(x, i + 1)).join("") + (other ? row(other, 0) : "");
 }
 
 // 만 원 단위로 짧게: 584000 → "58.4만"
@@ -208,38 +158,6 @@ function shortWon(n) {
   return `${Math.abs(man) >= 100 ? Math.round(man) : Math.round(man * 10) / 10}만`;
 }
 
-function renderLineChart(el, months, key, color) {
-  if (months.length === 0) {
-    el.innerHTML = `<div class="empty">아직 판매 기록이 없어요</div>`;
-    return;
-  }
-  const W = Math.round(el.clientWidth) || 420, H = Math.round(el.clientHeight) || 160, padX = 30, padTop = 26, padBottom = 26;
-  const values = months.map((m) => m[key]);
-  const max = Math.max(0, ...values);
-  const min = Math.min(0, ...values);
-  const range = max - min || 1;
-  const x = (i) => (months.length === 1 ? W / 2 : padX + (i * (W - padX * 2)) / (months.length - 1));
-  const y = (v) => padTop + ((max - v) / range) * (H - padTop - padBottom);
-  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  // 요즘 애플 차트처럼: 옅은 가로 안내선, 선 아래 은은한 채움, 작은 꽉 찬 점
-  const base = y(Math.max(min, 0));
-  const area = `${x(0)},${base} ${points} ${x(values.length - 1)},${base}`;
-  const gridYs = [padTop, (padTop + (H - padBottom)) / 2, H - padBottom];
-  const gradId = `fill-${key}`;
-  el.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="line-svg" role="img">
-      <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style="stop-color:${color};stop-opacity:0.18"/><stop offset="1" style="stop-color:${color};stop-opacity:0"/>
-      </linearGradient></defs>
-      ${gridYs.map((gy) => `<line x1="${padX}" x2="${W - padX}" y1="${gy}" y2="${gy}" style="stroke:var(--separator)" stroke-width="0.8"/>`).join("")}
-      <polygon points="${area}" fill="url(#${gradId})"/>
-      <polyline points="${points}" fill="none" style="stroke:${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${values.map((v, i) => `
-        <circle cx="${x(i)}" cy="${y(v)}" r="2.8" style="fill:${v < 0 ? "var(--negative)" : color}"/>
-        ${v !== 0 ? `<text x="${x(i)}" y="${y(v) - 10}" text-anchor="middle" class="line-value ${v < 0 ? "neg" : ""}">${shortWon(v)}</text>` : ""}
-        <text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="line-label${i === months.length - 1 ? " now" : ""}">${Number(months[i].month.slice(5))}월</text>`).join("")}
-    </svg>`;
-}
 pageRenderers["page-dashboard"] = renderDashboard;
 
 // 재고가 바뀔 때(renderer.js의 renderList) 대시보드와 알림도 같이 갱신한다.
@@ -249,6 +167,35 @@ function refreshShopPanels() {
 }
 
 // ---- 가계부 ----
+// 가계부 상세 창(월별·전체 내역)이 열리면 iframe을 창 전체로 키워서, iframe 안의 흐린 막이 창 전체를 덮고
+// 상세 창이 창 한가운데 오게 한다. 뒤의 가계부 화면은 iframe 안쪽 여백으로 원래 자리를 그대로 지킨다.
+const ledgerFrame = document.getElementById("ledgerFrame");
+let ledgerModalOpen = false;
+function placeLedgerFrame() {
+  const body = ledgerFrame.contentDocument && ledgerFrame.contentDocument.body;
+  if (!body) return;
+  if (!ledgerModalOpen) {
+    ledgerFrame.classList.remove("full");
+    body.style.padding = "";
+    body.style.boxSizing = "";
+    body.style.background = "";
+    return;
+  }
+  const wasFull = ledgerFrame.classList.contains("full");
+  if (wasFull) ledgerFrame.classList.remove("full");
+  const r = ledgerFrame.getBoundingClientRect();
+  const W = window.innerWidth, H = window.innerHeight;
+  body.style.boxSizing = "border-box";
+  body.style.background = "transparent"; // 위 메뉴가 흐린 막 아래로 비쳐 보이게
+  body.style.padding = `${r.top}px ${W - r.right}px ${H - r.bottom}px ${r.left}px`;
+  ledgerFrame.classList.add("full");
+}
+window.addEventListener("message", (e) => {
+  if (e.source !== ledgerFrame.contentWindow || !e.data || !("ledgerModal" in e.data)) return;
+  ledgerModalOpen = e.data.ledgerModal;
+  placeLedgerFrame();
+});
+window.addEventListener("resize", () => ledgerModalOpen && placeLedgerFrame());
 document.getElementById("ledgerImportBtn").addEventListener("click", async () => {
   const result = document.getElementById("ledgerImportResult");
   const r = await window.api.ledgerImport();
@@ -318,9 +265,6 @@ async function refreshAlerts() {
   const count = ages.length + drops.length;
   alertsBadge.textContent = count;
   alertsBadge.hidden = count === 0;
-  const tb = document.getElementById("toolbarAlertsBadge");
-  tb.textContent = count;
-  tb.hidden = count === 0;
   // 열려 있는 동안 새로 뜬 것도 닫을 때 같이 본 것으로 처리한다.
   if (!alertsPopup.hidden) shownAges = ages.map(({ id, step }) => ({ id, step }));
 
@@ -367,7 +311,6 @@ function toggleAlerts(e) {
   if (alertsPopup.hidden) openAlerts();
   else closeAlerts();
 }
-document.getElementById("toolbarAlertsBtn").addEventListener("click", toggleAlerts);
 alertsBtn.addEventListener("click", toggleAlerts);
 document.addEventListener("click", (e) => {
   if (!alertsPopup.hidden && !alertsPopup.contains(e.target)) closeAlerts();

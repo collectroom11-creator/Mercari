@@ -2,233 +2,250 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <link rel="stylesheet" href="style.css">
   <title>파일 관리</title>
   <style>
-    html, body { background: var(--content-bg); }
-    .fm { display: grid; grid-template-columns: 270px minmax(0, 1fr) 210px; height: 100vh; }
+    /* 그레일드 상품 페이지 배치: 위 도구 줄 / 왼쪽 상품 목록 / 가운데 세로 썸네일 + 큰 사진 / 오른쪽 정보·올리기.
+       색·글꼴·버튼은 style.css(메인 창과 같은 그레일드 스타일)를 그대로 쓴다. */
+    html, body { background: #fff; }
+    body { display: flex; flex-direction: column; height: 100vh; }
+    .wide-t { font-family: var(--wide); font-stretch: expanded; }
 
-    /* 왼쪽: 제품 탭 목록 */
-    .tabs-col { background: var(--group-bg); border-right: 1px solid var(--separator); display: flex; flex-direction: column; min-height: 0; }
-    .tabs-head { padding: 46px 14px 8px; display: flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 12px; -webkit-app-region: drag; }
-    .tabs-head button { -webkit-app-region: no-drag; margin-left: auto; border: 0; background: none; color: var(--accent); font-size: 12px; padding: 2px 4px; }
-    .tabs-head b { color: var(--label); font-size: 13px; }
-    .tab-list { overflow-y: auto; padding: 4px 8px 12px; flex: 1; }
-    /* 사진 한꺼번에 넣기 칸 + Claude 진행 상황 */
-    .bulk { margin: 0 12px 8px; border: 1.5px dashed var(--control-border); border-radius: 10px; padding: 12px 10px; text-align: center; color: var(--secondary); font-size: 12px; line-height: 1.45; }
-    .bulk b { display: block; color: var(--label); font-size: 13px; margin-bottom: 2px; }
-    .bulk.drop { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-    .job { margin: 0 12px 8px; padding: 8px 10px; border-radius: 9px; font-size: 12px; display: flex; gap: 8px; align-items: center; background: var(--fill); }
-    .job.ok { background: rgba(52, 199, 89, 0.14); }
-    .job.err { background: rgba(255, 59, 48, 0.12); color: var(--negative); }
-    .job .stop { margin-left: auto; border: 0; border-radius: 6px; padding: 3px 10px; font-size: 12px; background: var(--negative); color: #fff; }
-    .job .stop:disabled { opacity: 0.5; }
-    .job .x { margin-left: auto; border: 0; background: none; color: var(--secondary); font-size: 14px; padding: 0 2px; }
-    .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .tab.unsorted-tab .t-pic img { display: none; }
-    .t-pic .u-icon { width: 46px; height: 46px; border-radius: 7px; background: var(--fill); display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--secondary); }
-    .suggest { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--secondary); }
-    .tab { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; cursor: default; border: 2px solid transparent; }
-    .tab:hover { background: var(--fill-hover); }
-    .tab.active { background: var(--accent-soft); }
-    .tab.drop { border-color: var(--accent); }
+    /* ---- 위 도구 줄(신호등 버튼 자리 비움, 빈 곳을 끌면 창 이동) ---- */
+    .fw-top, .pstrip, .tags-box, .tabs-head, .vbar, .plinks { user-select: none; }
+    .fw-top { height: 54px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 20px 0 92px; border-bottom: 1px solid var(--separator); -webkit-app-region: drag; white-space: nowrap; }
+    .fw-top > * { -webkit-app-region: no-drag; }
+    .fw-title { font: 800 16px var(--wide); font-stretch: expanded; -webkit-app-region: drag !important; }
+    .fw-tools { display: flex; gap: 6px; }
+    .fw-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+    .sel-count { font-size: 11px; color: var(--secondary); margin-right: 6px; }
+    .act { height: 30px; padding: 0 12px; }
+    .act:disabled { opacity: 1; background: #fff; color: var(--tertiary); border-color: var(--separator); }
+    .act.btn-primary:disabled { background: var(--fill); border-color: var(--fill); }
+    /* 로그인 상태: 점 + 이름, 안 돼 있으면 밑줄 '로그인' */
+    .login-box { display: flex; gap: 14px; margin-right: 12px; }
+    .login-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--secondary); }
+    .login-row b { color: var(--label); font-weight: 700; }
+    .login-row b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: var(--tertiary); vertical-align: 1px; }
+    .login-row.ok b::before { background: var(--positive); }
+    .login-row.no b::before { background: var(--negative); }
+    .login-row .btn-inline { border: 0; background: none; padding: 0; height: auto; font: 700 11px var(--body); color: var(--label); text-decoration: underline; text-underline-offset: 2px; letter-spacing: 0; }
+
+    .fm { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+
+    /* ---- 왼쪽: 상품 목록 ---- */
+    .tabs-col { border-right: 1px solid var(--separator); display: flex; flex-direction: column; min-height: 0; }
+    .tabs-head { padding: 16px 16px 8px; display: flex; align-items: baseline; gap: 8px; }
+    .tabs-head b { font: 800 12px var(--wide); font-stretch: expanded; }
+    #tabCount { font-size: 11px; color: var(--secondary); }
+    .tabs-head button { margin-left: auto; border: 0; background: none; font-size: 11px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; padding: 0; color: var(--label); }
+    .tab-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: none; }
+    .tab { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 13px; border-left: 3px solid transparent; cursor: default; }
+    .tab:hover { background: #fafafa; }
+    .tab.active { background: var(--fill); border-left-color: var(--label); }
+    .tab.drop { outline: 2px solid var(--label); outline-offset: -2px; }
     .t-pic { position: relative; flex: none; }
-    .t-pic img { width: 46px; height: 46px; border-radius: 7px; object-fit: cover; background: var(--fill); display: block; }
-    /* 사진 모서리의 동그란 선택 표시 - 평소엔 숨기고 마우스를 올리거나 선택했을 때만 보인다 */
-    .t-check { position: absolute; left: -5px; top: -5px; width: 19px; height: 19px; border-radius: 50%; border: 1.5px solid #fff; background: rgba(0,0,0,0.28); box-shadow: 0 1px 3px rgba(0,0,0,0.25); display: none; align-items: center; justify-content: center; }
+    .t-pic img { width: 40px; height: 48px; object-fit: cover; background: var(--fill); display: block; }
+    .t-pic .u-icon { width: 40px; height: 48px; background: var(--fill); display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--secondary); }
+    .tab.unsorted-tab .t-pic img { display: none; }
+    /* 사진 모서리 선택 칸(각진 체크) - 마우스를 올리거나 하나라도 골랐을 때 보인다 */
+    .t-check { position: absolute; left: -4px; top: -4px; width: 17px; height: 17px; border: 1px solid var(--label); background: #fff; display: none; align-items: center; justify-content: center; }
     .t-check svg { width: 11px; height: 11px; stroke: #fff; stroke-width: 2.2; fill: none; opacity: 0; }
     .tab:hover .t-check, .tab.checked .t-check, .tabs-col.selecting .t-check { display: flex; }
-    .tab.checked .t-check { background: var(--accent); }
+    .tab.checked .t-check { background: var(--label); }
     .tab.checked .t-check svg { opacity: 1; }
-    .tab .t-text { min-width: 0; flex: 1; }
-    .tab .t-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tab .t-name.none { color: var(--tertiary); font-weight: 500; }
-    .tab .t-sub { font-size: 11px; color: var(--secondary); margin-top: 2px; display: flex; gap: 6px; }
-    .done-mark { color: var(--positive); }
-
-    /* 가운데: 선택한 제품 */
-    .detail { overflow-y: auto; padding: 40px 28px 40px; min-width: 0; }
-    .empty { color: var(--secondary); text-align: center; margin-top: 120px; }
-    .tabs-empty { color: var(--secondary); font-size: 12px; text-align: center; padding: 24px 8px; }
-    .d-head { display: flex; gap: 18px; align-items: flex-start; }
-    .merc { width: 132px; height: 132px; border-radius: 10px; object-fit: cover; background: var(--fill); flex: none; cursor: pointer; }
-    .d-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-    .lbl { font-size: 11px; color: var(--secondary); font-weight: 600; }
-    .name-input { font-size: 18px; font-weight: 700; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--control-border); background: var(--control-bg); color: var(--label); width: 100%; }
-    .merc-title { font-size: 12px; color: var(--secondary); }
-    .d-actions { display: flex; gap: 8px; margin-top: 2px; }
-    .btn { border: 1px solid var(--control-border); background: var(--control-bg); border-radius: 7px; padding: 5px 12px; font-size: 12px; }
-    .btn:hover:not(:disabled) { background: var(--fill-hover); }
-    .btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn:disabled { opacity: 0.4; }
-    .btn-finish { display: inline-flex; align-items: center; gap: 5px; background: var(--positive); color: #fff; border-color: transparent; font-weight: 600; padding-right: 10px; }
-    .btn-finish:hover:not(:disabled) { background: var(--positive); filter: brightness(0.92); }
-    .btn-finish svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-    .sec { margin-top: 24px; }
-    .sec-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
-    .sec-title h3 { margin: 0; font-size: 13px; }
-    .sec-title span { font-size: 11px; color: var(--secondary); }
-    .photos { border: 2px dashed transparent; border-radius: 12px; padding: 6px; margin: -6px; }
-    .photos.drop { border-color: var(--accent); background: var(--accent-soft); }
-    .grid { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ph { position: relative; height: 130px; min-width: 40px; border-radius: 9px; overflow: hidden; background: var(--fill); cursor: grab; border: 1px solid var(--control-border); }
-    .ph img { height: 100%; width: auto; display: block; pointer-events: none; }
-    .ph .badge { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,0.62); color: #fff; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
-    .ph.dragging { opacity: 0.35; }
-    /* 사진 블럭 오른쪽 위 ✕ (마우스를 올렸을 때만) - 누르면 휴지통으로 */
-    .x-del { position: absolute; right: 5px; top: 5px; width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0; background: rgba(0,0,0,0.62); color: #fff; font-size: 12px; line-height: 20px; text-align: center; display: none; cursor: default; z-index: 2; }
-    .x-del:hover { background: var(--negative); }
-    .ph:hover .x-del, .tag-ph:hover .x-del { display: block; }
-    .ph:hover .badge { max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tag-ph { position: relative; }
-    .ph.before { box-shadow: -4px 0 0 0 var(--accent); }
-    .drop-hint { margin-top: 8px; font-size: 11px; color: var(--tertiary); }
-    .mini-drops { display: flex; gap: 10px; margin-top: 14px; }
-    .mini-drop { flex: 1; border: 1.5px dashed var(--control-border); border-radius: 10px; padding: 12px 10px; text-align: center; font-size: 12px; color: var(--secondary); line-height: 1.45; }
-    .mini-drop b { display: block; color: var(--label); font-size: 13px; }
-    .mini-drop.drop { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-    .no-folder { padding: 18px; border-radius: 10px; background: var(--fill); color: var(--secondary); font-size: 12px; }
-
-    .field { width: 100%; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--control-border); background: var(--control-bg); color: var(--label); font: inherit; }
-    textarea.field { min-height: 70px; resize: vertical; line-height: 1.5; }
-    .saved { font-size: 11px; color: var(--positive); opacity: 0; transition: opacity .3s; }
-    .saved.show { opacity: 1; }
-    .fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
-    .fcell { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--secondary); }
-    .fcell .field { padding: 5px 7px; }
-    .fmeas { margin-top: 4px; font-size: 11px; color: var(--secondary); }
-    .fsec { border-bottom: 1px solid var(--separator); padding-bottom: 18px; margin-bottom: 6px; }
-    .fsec > .sec-title { margin-bottom: 14px; }
-    .fform { display: flex; flex-direction: column; gap: 7px; }
-    .frow { display: flex; align-items: flex-start; gap: 8px; }
-    .frow .field { flex: 1; padding: 5px 7px; }
-    .flabel { flex: 0 0 46px; font-size: 11px; color: var(--secondary); padding-top: 4px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
-    .chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--control-bg); color: inherit; cursor: pointer; }
-    .chip:hover { border-color: var(--accent); }
-    .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .chip-hint { font-size: 11px; color: var(--secondary); padding-top: 4px; }
-    .mgrid { display: flex; flex-wrap: wrap; gap: 8px; }
-    .mcell { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--secondary); width: 92px; }
-    .mcell:first-child { width: 120px; }
-    .mcell .field { padding: 5px 7px; }
-    .chip-more { color: var(--secondary); border-style: dashed; }
-    .ferr-shot { margin-top: 6px; max-width: 260px; max-height: 170px; object-fit: contain; align-self: flex-start; border: 1px solid var(--separator); border-radius: 6px; cursor: zoom-in; }
-    .t-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--tertiary); }
-    .t-dot.ready { background: var(--accent); }
-    .t-dot.err { background: var(--negative, #d33); }
-    .t-dot.done { background: var(--positive, #2a2); }
-    .flogin { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; margin-bottom: 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12px; }
-    .ferr { border: 1px solid var(--negative, #d33); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
-    .ferr b { color: var(--negative, #d33); }
-    .ferr-at { font-size: 11px; color: var(--secondary); }
-    .ferr-btns { display: flex; gap: 6px; margin-top: 8px; }
-    .err-mark { color: var(--negative, #d33); font-weight: 600; }
-    .need-mark { color: var(--secondary); }
-
-    /* 오른쪽: 선택한 제품에 쓰는 버튼 */
-    .actions-col { border-left: 1px solid var(--separator); padding: 46px 14px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--group-bg); }
-    .sel-count { font-size: 12px; color: var(--secondary); margin-bottom: 4px; }
-    .act { text-align: left; padding: 9px 12px; font-size: 13px; }
-    .act-sep { height: 1px; background: var(--separator); margin: 6px 0; }
-    /* 태그 사진 칸: 여기 쌓인 사진을 왼쪽 제품 탭에 끌어다 놓아 배정한다 */
-    .tags-box { margin-top: 10px; flex: 0 1 240px; min-height: 120px; display: flex; flex-direction: column; border: 1.5px dashed var(--control-border); border-radius: 10px; padding: 8px; }
-    .tags-box.drop { border-color: var(--accent); background: var(--accent-soft); }
-    .tags-box h4 { margin: 0 0 2px; font-size: 13px; }
-    .tags-box .hint { font-size: 11px; color: var(--secondary); line-height: 1.4; margin-bottom: 8px; }
-    .tags-grid { overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
-    .tag-ph { aspect-ratio: 3 / 4; border-radius: 7px; overflow: hidden; background: var(--fill); border: 1px solid var(--control-border); cursor: grab; }
+    .t-text { min-width: 0; flex: 1; }
+    .t-name { font-size: 11.5px; font-weight: 700; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .t-name.none { color: var(--tertiary); }
+    .t-sub { font-size: 10.5px; color: var(--secondary); margin-top: 2px; display: flex; gap: 6px; white-space: nowrap; overflow: hidden; }
+    .t-dot { display: none; }
+    .done-mark { color: var(--positive); font-weight: 700; }
+    .err-mark { color: var(--negative); font-weight: 700; }
+    .need-mark { color: var(--negative); font-weight: 700; }
+    .tabs-empty { color: var(--tertiary); font-size: 12px; padding: 20px 16px; }
+    /* 사진 한꺼번에 넣기 + Claude 진행 상황 */
+    .bulk { margin: 0 16px 10px; border: 1px dashed #bbb; padding: 11px 10px; text-align: center; color: var(--secondary); font-size: 11px; line-height: 1.45; }
+    .bulk b { display: block; color: var(--label); font: 700 10.5px var(--wide); font-stretch: expanded; letter-spacing: .03em; margin-bottom: 3px; }
+    .bulk.drop { border: 1px solid var(--label); background: var(--fill); color: var(--label); }
+    .job { margin: 0 16px 10px; padding: 8px 10px; font-size: 11.5px; display: flex; gap: 8px; align-items: center; background: var(--fill); }
+    .job[hidden] { display: none; }
+    .job.ok { background: var(--mint); color: var(--positive); }
+    .job.err { background: #fbe9eb; color: var(--negative); }
+    .job .stop { margin-left: auto; border: 0; padding: 3px 9px; font-size: 11px; font-weight: 700; background: var(--negative); color: #fff; }
+    .job .stop:disabled { opacity: 0.5; }
+    .job .x { margin-left: auto; border: 0; background: none; color: var(--secondary); font-size: 13px; padding: 0 2px; }
+    .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #ddd; border-top-color: var(--label); animation: spin .8s linear infinite; flex: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    /* 태그 사진 칸(왼쪽 아래): 여기 사진을 위 상품에 끌어다 놓으면 소재를 읽는다 */
+    .tags-box { flex: 0 0 auto; max-height: 34%; display: flex; flex-direction: column; border-top: 1px solid var(--separator); padding: 12px 16px; }
+    .tags-box.drop { background: var(--fill); }
+    .tags-box h4 { margin: 0 0 2px; font: 800 11px var(--wide); font-stretch: expanded; }
+    .tags-box .hint { font-size: 10.5px; color: var(--secondary); line-height: 1.4; margin: 0 0 8px; }
+    .tags-grid { overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; align-content: start; }
+    .tag-ph { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--fill); cursor: grab; }
     .tag-ph img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
     .tag-ph.dragging { opacity: 0.35; }
 
-    /* 태그 사진을 끌기 시작하면 오른쪽 칸 옆에 펼쳐지는 제품 목록(큰 놓기 칸) */
-    .drop-panel { position: fixed; top: 0; bottom: 0; right: 210px; width: 340px; background: var(--content-bg); border-left: 1px solid var(--separator); box-shadow: -8px 0 24px rgba(0,0,0,0.12); padding: 46px 12px 12px; overflow-y: auto; z-index: 20; transform: translateX(16px); opacity: 0; pointer-events: none; transition: transform .18s ease, opacity .18s ease; }
+    /* ---- 가운데·오른쪽: 선택한 상품 (세로 썸네일 | 큰 사진 | 정보) ---- */
+    .detail { min-width: 0; min-height: 0; overflow: hidden; }
+    .detail.flow { overflow-y: auto; padding: 22px 26px; }
+    .pv { display: grid; grid-template-columns: 76px minmax(0, 1fr) 370px; height: 100%; }
+    .pstrip { overflow-y: auto; scrollbar-width: none; padding: 18px 0 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .pstrip .ph { width: 52px; height: 64px; flex: none; position: relative; background: var(--fill); cursor: pointer; }
+    .pstrip .ph img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .pstrip .ph.on { outline: 2px solid var(--label); outline-offset: 2px; }
+    .pstrip .ph .badge { position: absolute; left: 0; bottom: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; color: var(--label); font: 700 8.5px var(--wide); font-stretch: expanded; padding: 1px 3px; border-radius: 0; margin: 0; }
+    .pstrip .ph.before { box-shadow: 0 -4px 0 0 var(--label); }
+    .pstrip .ph.dragging { opacity: 0.35; }
+    .x-del { position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border: 0; padding: 0; background: #fff; color: var(--label); font-size: 9px; line-height: 16px; text-align: center; display: none; cursor: default; z-index: 2; }
+    .x-del:hover { background: var(--negative); color: #fff; }
+    .ph:hover .x-del, .tag-ph:hover .x-del { display: block; }
+    .strip-add { width: 52px; height: 64px; flex: none; border: 1px dashed #bbb; display: flex; align-items: center; justify-content: center; color: var(--secondary); font-size: 18px; }
+
+    .viewer { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 22px 16px; }
+    .vcrumb { font-size: 10.5px; color: var(--secondary); display: flex; gap: 6px; margin-bottom: 10px; white-space: nowrap; overflow: hidden; }
+    .vcrumb span { overflow: hidden; text-overflow: ellipsis; }
+    .vcrumb .u { color: var(--label); text-decoration: underline; text-underline-offset: 2px; }
+    .photos { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #fff; outline: 1px dashed transparent; outline-offset: -1px; }
+    .photos.drop { outline-color: var(--label); background: var(--fill); }
+    .photos img.big { max-width: 100%; max-height: 100%; object-fit: contain; display: block; cursor: zoom-in; }
+    .photos .arr { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: rgba(255,255,255,.85); font-size: 20px; color: var(--label); display: flex; align-items: center; justify-content: center; padding: 0; }
+    .photos .arr.l { left: 0; }
+    .photos .arr.r { right: 0; }
+    .photos .count { position: absolute; right: 0; bottom: 0; background: #fff; font: 700 10px var(--wide); font-stretch: expanded; padding: 4px 8px; }
+    .empty-photos { text-align: center; color: var(--secondary); font-size: 12px; line-height: 1.6; }
+    .empty-photos b { display: block; color: var(--label); font: 800 13px var(--wide); font-stretch: expanded; margin-bottom: 4px; }
+    .no-folder { color: var(--secondary); font-size: 12px; text-align: center; }
+    .vbar { display: flex; gap: 8px; margin-top: 12px; align-items: stretch; }
+    .mini-drops { display: contents; }
+    .mini-drop { flex: 1; border: 1px dashed #bbb; padding: 8px 10px; font-size: 10.5px; color: var(--secondary); line-height: 1.4; }
+    .mini-drop b { display: block; color: var(--label); font: 700 10.5px var(--wide); font-stretch: expanded; letter-spacing: .03em; }
+    .mini-drop.drop { border: 1px solid var(--label); background: var(--fill); color: var(--label); }
+    .drop-hint { font-size: 10.5px; color: var(--tertiary); margin-top: 8px; }
+
+    .pinfo { border-left: 1px solid var(--separator); overflow-y: auto; scrollbar-width: none; padding: 18px 22px 30px; min-width: 0; }
+    .ptag { display: inline-block; padding: 4px 8px; font: 700 9.5px var(--wide); font-stretch: expanded; letter-spacing: .03em; border: 1px solid var(--separator); }
+    .ptag.need { background: var(--label); border-color: var(--label); color: #fff; }
+    .ptag.err { background: var(--negative); border-color: var(--negative); color: #fff; }
+    .ptag.ready { border-color: var(--label); }
+    .ptag.done { color: var(--positive); border-color: var(--positive); }
+    .name-input { display: block; width: 100%; margin-top: 12px; padding: 2px 0 5px; border: 0; border-bottom: 1px solid var(--label); border-radius: 0; font: 700 16px/1.35 var(--body); background: none; resize: none; overflow: hidden; }
+    .name-input:focus { outline: none; border-bottom-width: 2px; padding-bottom: 4px; }
+    .merc-title { font-size: 11.5px; color: var(--secondary); margin-top: 6px; line-height: 1.45; }
+    .merc-title a { color: var(--label); text-decoration: underline; text-underline-offset: 2px; margin-left: 4px; cursor: pointer; }
+    .suggest { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--secondary); margin-top: 8px; }
+    .pill { width: 100%; height: 44px; border-radius: 32px; border: 1px solid var(--label); background: #fff; color: var(--label); font: 700 11.5px var(--wide); font-stretch: expanded; letter-spacing: .03em; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: default; }
+    .pill:hover:not(:disabled) { background: var(--fill); }
+    .pill.k { background: var(--label); color: #fff; }
+    .pill.k:hover:not(:disabled) { background: #333; }
+    .pill:disabled { background: var(--fill); border-color: var(--fill); color: var(--tertiary); }
+    .pill svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pills { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    .pills .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .plinks { display: flex; gap: 14px; margin-top: 12px; font-size: 11px; }
+    .plinks button { border: 0; background: none; padding: 0; font-size: 11px; font-weight: 700; color: var(--label); text-decoration: underline; text-underline-offset: 2px; }
+    .plinks button:disabled { color: var(--tertiary); }
+    .sec { border-top: 1px solid var(--separator); margin-top: 18px; padding-top: 14px; }
+    .sec-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+    .sec-title h3 { margin: 0; font-size: 13px; font-weight: 700; }
+    .sec-title span { font-size: 11px; color: var(--secondary); }
+    .saved { margin-left: auto; color: var(--positive) !important; opacity: 0; transition: opacity .3s; }
+    .saved.show { opacity: 1; }
+    .empty { color: var(--secondary); text-align: center; margin-top: 120px; }
+
+    /* 일반 버튼(미분류 화면 등) */
+    .btn { height: 30px; padding: 0 12px; border: 1px solid var(--label); background: #fff; color: var(--label); font: 700 10.5px var(--wide); font-stretch: expanded; letter-spacing: .04em; border-radius: 0; }
+    .btn:hover:not(:disabled) { background: var(--fill); }
+    .btn-primary { background: var(--label); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #333; }
+    .btn:disabled { color: var(--tertiary); border-color: var(--separator); }
+    .d-actions { display: flex; gap: 8px; }
+    .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .grid .ph { position: relative; height: 140px; min-width: 40px; overflow: hidden; background: var(--fill); cursor: grab; }
+    .grid .ph img { height: 100%; width: auto; display: block; pointer-events: none; }
+    .grid .ph.dragging { opacity: 0.35; }
+
+    /* 상품 정보 폼: 칸 높이 30, 각진 칩, 빠진 칸은 빨간 이름표 */
+    .field { width: 100%; padding: 0 9px; border: 1px solid var(--separator); border-radius: 0; background: #fff; color: var(--label); font: inherit; font-size: 12px; }
+    .field:focus { outline: none; border-color: var(--label); }
+    .fform { display: flex; flex-direction: column; gap: 10px; }
+    .frow { display: flex; align-items: flex-start; gap: 10px; }
+    .flabel { flex: 0 0 48px; height: 28px; display: flex; align-items: center; font-size: 11.5px; color: var(--secondary); line-height: 1.2; }
+    .frow.need .flabel { color: var(--negative); font-weight: 700; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; margin: 0; }
+    .chip { margin: 0; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; line-height: 1; border: 1px solid var(--separator); border-radius: 0; background: #fff; color: var(--label); font: inherit; font-size: 11.5px; cursor: default; }
+    .chip:hover { border-color: var(--label); }
+    .chip.on { background: var(--label); border-color: var(--label); color: #fff; }
+    .frow.need .chip:not(.on):not(.chip-more) { border-color: #f0b8bf; }
+    .chip-more { color: var(--secondary); border-style: dashed; }
+    .chip-hint { height: 28px; display: flex; align-items: center; font-size: 11px; color: var(--secondary); }
+    .frow > .field, .mbox > .field { height: 28px; flex: 1; min-width: 0; }
+    .frow > textarea.field { height: auto; min-height: 64px; padding: 6px 9px; line-height: 1.5; resize: vertical; flex: 1; }
+    .frow > .mbox { flex: 1; min-width: 0; }
+    .btn-inline { align-self: flex-start; height: 28px; padding: 0 9px; font-size: 10px; }
+    .mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 8px; }
+    .mcell { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--secondary); min-width: 0; }
+    .mcell > span { height: 14px; line-height: 14px; }
+    .mcell .field { height: 28px; border-width: 0 0 1px; border-color: var(--label); padding: 0 2px; font: 700 13px var(--wide); font-stretch: semi-expanded; }
+    .mcell:first-child { grid-column: 1 / -1; }
+    .mcell:first-child .field { font: 400 12px var(--body); border: 1px solid var(--separator); padding: 0 9px; }
+    .frow.meas .flabel { margin-top: 17px; }
+    .fmeas { margin-top: 4px; font-size: 11px; color: var(--secondary); }
+
+    /* 업로드 실패 상자 */
+    .ferr { border: 1px solid var(--negative); padding: 9px 11px; margin-top: 12px; font-size: 11.5px; display: flex; flex-direction: column; gap: 4px; }
+    .ferr b { color: var(--negative); }
+    .ferr-at { font-size: 10.5px; color: var(--secondary); }
+    .ferr-shot { margin-top: 6px; max-width: 100%; max-height: 170px; object-fit: contain; align-self: flex-start; border: 1px solid var(--separator); cursor: zoom-in; }
+
+    /* 태그 사진을 끌기 시작하면 왼쪽 목록 옆에 펼쳐지는 상품 목록(큰 놓기 칸) */
+    .drop-panel { position: fixed; top: 54px; bottom: 0; left: 260px; width: 340px; background: #fff; border-right: 1px solid var(--separator); box-shadow: 8px 0 24px rgba(0,0,0,0.08); padding: 16px 12px 12px; overflow-y: auto; z-index: 20; transform: translateX(-12px); opacity: 0; pointer-events: none; transition: transform .18s ease, opacity .18s ease; }
     .drop-panel.open { transform: none; opacity: 1; pointer-events: auto; }
-    .drop-panel h4 { margin: 0 4px 10px; font-size: 13px; color: var(--secondary); font-weight: 600; }
-    .dp-item { display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 6px; border-radius: 10px; border: 2px solid var(--separator); }
-    .dp-item img { width: 48px; height: 48px; border-radius: 7px; object-fit: cover; background: var(--fill); flex: none; }
-    .dp-item span { font-weight: 600; font-size: 13px; line-height: 1.3; }
-    .dp-item.drop { border-color: var(--accent); background: var(--accent-soft); }
-    /* 제품이 많아 세로로 다 안 들어가면 같은 크기 그대로 옆으로 줄을 늘린다 */
+    .drop-panel h4 { margin: 0 4px 10px; font: 800 11px var(--wide); font-stretch: expanded; }
+    .dp-item { display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 6px; border: 1px solid var(--separator); }
+    .dp-item img { width: 40px; height: 48px; object-fit: cover; background: var(--fill); flex: none; }
+    .dp-item span { font-weight: 700; font-size: 12px; line-height: 1.3; }
+    .dp-item.drop { border-color: var(--label); background: var(--fill); }
     .dp-list { display: grid; gap: 0 8px; }
-    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(30,30,30,0.92); color: #fff; padding: 9px 16px; border-radius: 9px; font-size: 12px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #000; color: #fff; padding: 10px 16px; font-size: 12px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; }
     .toast.show { opacity: 1; }
-    /* 상품 상세: 남은 일 한 줄, 빠진 칸 강조, 업로드 줄 */
-    .job[hidden] { display: none; }
-    .d-stage { font-size: 12px; font-weight: 600; margin-top: 6px; color: var(--secondary); }
-    .d-stage.need { color: var(--warning); }
-    .d-stage.ready { color: var(--accent); }
-    .d-stage.err { color: var(--negative); }
-    .d-stage.done { color: var(--positive); }
-    .frow.need .flabel { color: var(--warning); font-weight: 600; }
-    .frow > textarea.field, .frow > .mbox { flex: 1; min-width: 0; }
-    .frow .btn-inline { align-self: flex-start; }
-    .btn-inline { padding: 3px 10px; font-size: 11px; }
-    .dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--separator); margin-top: 20px; }
-    .dtabs button { position: relative; border: 0; background: none; padding: 8px 14px; font-size: 13px; color: var(--secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0; }
-    .dtabs button:hover { color: var(--label); }
-    .dtabs button.on { color: var(--label); font-weight: 600; border-bottom-color: var(--label); }
-    .dtab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-left: 5px; vertical-align: 2px; }
-    .dtab-dot.need { background: var(--warning); }
-    .dtab-dot.err { background: var(--negative); }
-    /* 오른쪽 칸 맨 아래 로그인 상태 */
-    .login-box { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--separator); display: flex; flex-direction: column; gap: 6px; }
-    .login-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--secondary); min-height: 24px; }
-    .login-row b { flex: 1; color: var(--label); font-weight: 600; }
-    .login-row b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--control-border); vertical-align: 1px; }
-    .login-row.ok b::before { background: var(--positive); }
-    .login-row.no b::before { background: var(--negative); }
-    /* 상품 정보 폼: 모든 칸 높이 30px로 맞추고, 왼쪽 이름표는 첫 줄 가운데에. 줄 간격은 10px로 고르게. */
-    .fform { gap: 10px; }
-    .fform .frow { align-items: flex-start; gap: 10px; }
-    .fform .flabel { flex: 0 0 52px; height: 30px; padding: 0; display: flex; align-items: center; line-height: 1.2; }
-    .fform .chips { gap: 6px; margin: 0; }
-    .fform .chip { margin: 0; box-sizing: border-box; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; line-height: 1; }
-    .fform .chip-hint { height: 30px; padding: 0; display: flex; align-items: center; }
-    .fform .frow > .field, .fform .mbox > .field, .fform .mcell .field { height: 30px; padding: 0 9px; box-sizing: border-box; }
-    .fform .frow > textarea.field { height: auto; padding: 6px 10px; min-height: 70px; }
-    /* 실측: 칸 위에 작은 이름(어깨·가슴…)이 있어서 왼쪽 이름표를 입력칸 높이에 맞춰 내린다 */
-    .fform .frow.meas .flabel { margin-top: 18px; }
-    .fform .mcell { gap: 3px; }
-    .fform .mcell .field { flex: none; }
-    .fform .mcell > span { height: 15px; line-height: 15px; }
   </style>
 </head>
 <body>
-  <div class="fm">
-    <aside class="tabs-col">
-      <div class="tabs-head">
-        <b>업로드 전</b><span id="tabCount"></span>
-        <button id="selectAll">전체 선택</button>
-      </div>
-      <div id="bulk" class="bulk"><b>사진 한꺼번에 넣기</b>여기에 끌어다 놓으면 Claude가<br>제품별로 나누고 실측을 읽어요</div>
-      <div id="job" class="job" hidden></div>
-      <div id="tabList" class="tab-list"></div>
-    </aside>
-
-    <main id="detail" class="detail"></main>
-
-    <aside class="actions-col">
-      <div id="selCount" class="sel-count">선택한 제품 없음</div>
-      <button class="btn act act-free" data-act="photoshop-bg" title="포토샵에 열린 사진 전부에 배경을 깔아요">포토샵 배경 제작</button>
+  <header class="fw-top">
+    <span class="fw-title">일괄 작업</span>
+    <div class="fw-tools">
+      <button class="btn act act-free" data-act="photoshop-bg" title="포토샵에 열린 사진 전부에 배경을 깔아요">포토샵 배경</button>
       <button class="btn act act-free" data-act="resize" title="누끼 딴 사진을 옷 종류별 비율로 가운데 맞춰요">크기 조정</button>
       <!-- 선택과 상관없이 포토샵에 열린 사진 전부를 저장하고 제품별로 나눈다 -->
       <button class="btn act act-free" data-act="saveall" title="포토샵에 열린 사진을 전부 저장하고 제품 폴더로 나눠요">일괄 저장</button>
-      <div class="act-sep"></div>
-      <button class="btn act" data-act="fruits">후루츠 업로드</button>
-      <button class="btn act" data-act="insta">인스타 업로드</button>
-      <button class="btn act btn-primary" data-act="both">두 플랫폼 업로드</button>
+    </div>
+    <div class="fw-right">
+      <div id="loginBox" class="login-box"></div>
+      <span id="selCount" class="sel-count">선택한 제품 없음</span>
+      <button class="btn act" data-act="fruits">후루츠</button>
+      <button class="btn act" data-act="insta">인스타</button>
+      <button class="btn act btn-primary" data-act="both">고른 것 둘 다 올리기</button>
+    </div>
+  </header>
+  <div class="fm">
+    <aside class="tabs-col">
+      <div class="tabs-head">
+        <b>업로드전</b><span id="tabCount"></span>
+        <button id="selectAll">전체 선택</button>
+      </div>
+      <div id="bulk" class="bulk"><b>사진 한꺼번에 넣기</b>여기에 끌어다 놓으면 Claude가 제품별로 나누고 실측을 읽어요</div>
+      <div id="job" class="job" hidden></div>
+      <div id="tabList" class="tab-list"></div>
       <div id="tagsBox" class="tags-box">
         <h4>태그 사진</h4>
-        <div class="hint">소재 라벨 사진을 여기에 넣고, 왼쪽 제품에 끌어다 놓으면 소재를 읽어요</div>
+        <div class="hint">소재 라벨 사진을 여기에 넣고 위 상품에 끌어다 놓으면 소재를 읽어요</div>
         <div id="tagsGrid" class="tags-grid"></div>
       </div>
-      <div id="loginBox" class="login-box"></div>
     </aside>
+
+    <main id="detail" class="detail"></main>
   </div>
   <datalist id="freeFolders"></datalist>
   <div id="dropPanel" class="drop-panel"></div>

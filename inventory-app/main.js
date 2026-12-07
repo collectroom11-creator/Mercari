@@ -52,13 +52,10 @@ function createMainWindow() {
     useContentSize: true,
     show: false,
     icon: APP_ICON_PATH,
-    // 맥 기본 앱처럼: 제목줄을 숨기고 신호등 버튼을 사이드바 위에 겹쳐 두고,
-    // 사이드바 뒤로 바탕화면이 비치는 반투명 효과(vibrancy)를 쓴다.
+    // 제목줄을 숨기고 신호등 버튼을 위쪽 메뉴 줄(높이 56) 왼쪽에 가운데 맞춰 겹쳐 둔다.
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 18, y: 18 },
-    vibrancy: "sidebar",
-    visualEffectState: "followWindow",
-    backgroundColor: "#00000000",
+    trafficLightPosition: { x: 20, y: 21 },
+    backgroundColor: "#ffffff",
     // 가계부(ledger/ledger.html)는 iframe으로 띄우는데, 그 안에서도 preload의
     // window.storage가 필요해서 하위 프레임에도 preload를 돌린다.
     webPreferences: { preload: path.join(__dirname, "preload.js"), nodeIntegrationInSubFrames: true },

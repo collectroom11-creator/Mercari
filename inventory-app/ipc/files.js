@@ -39,8 +39,8 @@ function openFilesWindow() {
     title: "파일 관리",
     icon: mainM.APP_ICON_PATH,
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 18, y: 18 },
-    backgroundColor: "#F5F5F4",
+    trafficLightPosition: { x: 20, y: 20 },
+    backgroundColor: "#FFFFFF",
     webPreferences: { preload: path.join(ROOT, "preload.js") },
   });
   filesWindow.loadFile("files.html");
@@ -159,16 +159,18 @@ ipcMain.handle("files-list", () => {
 
 // 후루츠 업로드 정보: 저장된 값 + 기본값(성별/상태, Size 줄에서 추정한 사이즈) + Size 줄에서 읽은 실측 미리보기
 // 원본 사진이 2~12MB라 그대로 띄우면 무겁다 - 맥 미리보기(QuickLook) 썸네일을 만들어 쓴다.
-ipcMain.handle("files-thumb", async (event, id, name) => {
+ipcMain.handle("files-thumb", async (event, id, name, height) => {
   const p = path.join(photoDir(id), path.basename(name));
   const stat = fs.statSync(p);
-  const key = `${p}|${stat.mtimeMs}|${stat.size}`;
+  // 높이: 썸네일은 400, 일괄 작업 창의 큰 사진은 더 크게 요청한다
+  const h = Math.min(1600, Math.max(100, Number(height) || 400));
+  const key = `${p}|${stat.mtimeMs}|${stat.size}|${h}`;
   if (!thumbCache.has(key)) {
     // 미리보기(QuickLook) 썸네일은 정사각 틀에 여백을 채워서 나와 원래 비율이 안 보인다.
-    // 원본을 직접 열어서 높이 400으로 줄인다(처음 한 번만 무겁고 이후엔 캐시).
+    // 원본을 직접 열어서 높이 h(기본 400)로 줄인다(처음 한 번만 무겁고 이후엔 캐시).
     let img = nativeImage.createFromPath(p);
-    if (img.isEmpty()) img = await nativeImage.createThumbnailFromPath(p, { width: 400, height: 400 });
-    else img = img.resize({ height: 400, quality: "good" });
+    if (img.isEmpty()) img = await nativeImage.createThumbnailFromPath(p, { width: h, height: h });
+    else if (img.getSize().height > h) img = img.resize({ height: h, quality: "good" });
     thumbCache.set(key, img.toJPEG(82).length ? "data:image/jpeg;base64," + img.toJPEG(82).toString("base64") : img.toDataURL());
   }
   return thumbCache.get(key);

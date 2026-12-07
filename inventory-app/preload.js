@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld("__ledgerStorage", {
 // 파인더에서 끌어온 파일의 실제 경로는 webUtils로 얻는다(Electron 32부터 File.path가 없어졌다).
 contextBridge.exposeInMainWorld("files", {
   list: () => ipcRenderer.invoke("files-list"),
-  thumb: (id, name) => ipcRenderer.invoke("files-thumb", id, name),
+  thumb: (id, name, height) => ipcRenderer.invoke("files-thumb", id, name, height),
   setName: (id, name) => ipcRenderer.invoke("files-set-name", id, name),
   saveListing: (id, edits) => ipcRenderer.invoke("files-save-listing", id, edits),
   selfcheckStatus: () => ipcRenderer.invoke("files-selfcheck-status"),

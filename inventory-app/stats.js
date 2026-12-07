@@ -97,7 +97,8 @@ function computeMonthlySales(items, { now = new Date(), lastMonths = null } = {}
   if (records.length === 0 && !lastMonths) return [];
   const byMonth = new Map();
   for (const r of records) {
-    const m = byMonth.get(r.month) || { revenue: 0, profit: 0 };
+    const m = byMonth.get(r.month) || { revenue: 0, profit: 0, count: 0 };
+    m.count += 1;
     m.revenue += r.revenue;
     m.profit += r.revenue - r.cost;
     byMonth.set(r.month, m);
@@ -108,8 +109,8 @@ function computeMonthlySales(items, { now = new Date(), lastMonths = null } = {}
   const result = [];
   for (let d = start; monthKey(d) <= monthKey(now); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
     const key = monthKey(d);
-    const m = byMonth.get(key) || { revenue: 0, profit: 0 };
-    result.push({ month: key, revenue: m.revenue, profit: m.profit });
+    const m = byMonth.get(key) || { revenue: 0, profit: 0, count: 0 };
+    result.push({ month: key, revenue: m.revenue, profit: m.profit, count: m.count });
   }
   return result;
 }

@@ -46,13 +46,14 @@ function detectBrand(title) {
 // 큰 순으로 top개까지, 나머지와 브랜드를 못 찾은 상품은 '기타' 한 조각으로.
 function computeBrandMix(items, { top = 7, by = "count" } = {}) {
   const groups = new Map();
-  const other = { name: "기타", value: 0, count: 0 };
+  const other = { name: "기타", value: 0, count: 0, cost: 0 };
   const list = items.filter((i) => i.status !== "판매완료" && i.status !== "개인구매");
   for (const i of list) {
     const name = detectBrand(i.title);
-    const g = name ? groups.get(name) || { name, value: 0, count: 0 } : other;
+    const g = name ? groups.get(name) || { name, value: 0, count: 0, cost: 0 } : other;
     g.value += by === "cost" ? i.costKrw : 1;
     g.count += 1;
+    g.cost += i.costKrw;
     if (name) groups.set(name, g);
   }
   const sorted = [...groups.values()].sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
@@ -60,6 +61,7 @@ function computeBrandMix(items, { top = 7, by = "count" } = {}) {
   for (const g of sorted.slice(top)) {
     other.value += g.value;
     other.count += g.count;
+    other.cost += g.cost;
   }
   if (other.count > 0) slices.push(other);
   return { total: slices.reduce((s, g) => s + g.value, 0), slices };

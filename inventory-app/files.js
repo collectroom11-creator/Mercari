@@ -473,10 +473,10 @@ function tabStatus(t) {
   return t.stage;
 }
 
-function section(hint) {
+function section(hint, title) {
   const sec = el("div", "sec");
   const st = el("div", "sec-title");
-  // 탭 이름이 제목 역할을 해서 여기선 안내 한 줄만 둔다.
+  if (title) st.appendChild(el("h3", "", title));
   if (hint) st.appendChild(el("span", "", hint));
   sec.appendChild(st);
   return { sec, st };
@@ -485,56 +485,53 @@ function section(hint) {
 function renderDetail() {
   detailEl.innerHTML = "";
   detailEl.dataset.tabId = String(activeId);
-  if (activeId === UNSORTED) return renderUnsorted();
+  detailEl.classList.remove("flow");
+  if (activeId === UNSORTED) {
+    detailEl.classList.add("flow");
+    return renderUnsorted();
+  }
   const t = state.tabs.find((x) => x.id === activeId);
   if (!t) {
-    detailEl.appendChild(el("div", "empty", "업로드전 상품이 없어요. 재고관리에서 업로드전으로 옮기면 여기에 탭이 생겨요."));
+    detailEl.classList.add("flow");
+    detailEl.appendChild(el("div", "empty", "업로드전 상품이 없어요. 재고관리에서 업로드전으로 옮기면 여기에 생겨요."));
     return;
   }
-  detailEl.appendChild(headPart(t));
+  // 그레일드 상품 페이지처럼: 세로 썸네일 | 큰 사진 | 정보·올리기. 사진과 정보를 한 화면에서 같이 본다.
+  const pv = el("div", "pv");
+  pv.appendChild(photoStrip(t));
+  pv.appendChild(photoViewer(t));
+  const info = el("div", "pinfo");
+  info.appendChild(headPart(t));
   const problems = problemPart(t);
-  if (problems) detailEl.appendChild(problems);
-  if (!t.folderExists) return detailEl.appendChild(photoPart(t));
-  // 사진 / 상품 정보 탭. 탭 이름 옆 주황 점 = 채울 게 있음.
-  // 업로드 실패는 위(problemPart)에, 로그인 상태는 오른쪽 칸 아래에 한 번만 보여준다.
-  const tab = detailTab.get(t.id) || defaultTab(t);
-  const nPhotos = t.photos.thumbs.length + t.photos.numbered.length + t.photos.others.length;
-  const miss = (t.fruits && t.fruits.missing) || [];
-  const bar = el("div", "dtabs");
-  for (const [key, label, mark] of [
-    ["photo", `사진 ${nPhotos}`, nPhotos ? "" : "need"],
-    ["info", "상품 정보", miss.length ? "need" : ""],
-  ]) {
-    const b = el("button", key === tab ? "on" : "", label);
-    if (mark) b.appendChild(el("i", "dtab-dot " + mark));
-    b.addEventListener("click", () => {
-      detailTab.set(t.id, key);
-      renderDetail();
-    });
-    bar.appendChild(b);
-  }
-  detailEl.appendChild(bar);
-  detailEl.appendChild(tab === "photo" ? photoPart(t) : infoPart(t));
+  if (problems) info.appendChild(problems);
+  if (t.folderExists) info.appendChild(infoPart(t));
+  pv.appendChild(info);
+  detailEl.appendChild(pv);
 }
 
-// 제품별로 마지막에 본 탭. 처음엔 사진이 없으면 사진, 있으면 상품 정보.
-const detailTab = new Map();
-function defaultTab(t) {
-  return t.photos.thumbs.length + t.photos.numbered.length === 0 ? "photo" : "info";
+// 상품별로 지금 크게 보고 있는 사진 이름
+const bigPhoto = new Map();
+const allPhotos = (t) => [...t.photos.thumbs, ...t.photos.numbered, ...t.photos.others];
+function currentBig(t) {
+  const list = allPhotos(t);
+  const cur = bigPhoto.get(t.id);
+  return list.includes(cur) ? cur : list[0];
+}
+function showBig(t, name) {
+  bigPhoto.set(t.id, name);
+  renderDetail();
 }
 
-// 머리: 메루카리 사진 + 제품명 + 남은 일 한 줄 + 버튼
+// 오른쪽 위: 상태 태그 + 제품명(=폴더 이름) + 메루카리 제목 + 올리기·설명 글·넘기기
 function headPart(t) {
-  const head = el("div", "d-head");
-  const merc = el("img", "merc");
-  merc.src = t.imageUrl || "";
-  merc.title = "메루카리 상품 열기";
-  merc.addEventListener("click", () => t.sourceUrl && filesApi.openExternal(t.sourceUrl));
-  const meta = el("div", "d-meta");
-  meta.appendChild(el("div", "lbl", "제품명"));
-  const name = el("input", "name-input");
+  const head = el("div", "phead");
+  const st = tabStatus(t);
+  head.appendChild(el("span", "ptag " + st.cls, st.label));
+  // 긴 제품명도 다 보이게 줄바꿈되는 칸(Enter = 저장)
+  const name = el("textarea", "name-input");
+  name.rows = 2;
   name.value = t.folder || "";
-  name.placeholder = "제품명을 입력하면 업로드 파일에 폴더가 생겨요";
+  name.placeholder = "제품명 (입력하면 업로드 파일에 폴더가 생겨요)";
   name.setAttribute("list", "freeFolders");
   const saveName = async () => {
     const v = name.value.trim();
@@ -543,9 +540,14 @@ function headPart(t) {
     if (done) toast(t.folder ? "제품명을 바꿨어요." : "폴더를 만들었어요.");
     reload();
   };
-  name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
+  name.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      name.blur();
+    }
+  });
   name.addEventListener("blur", saveName);
-  meta.appendChild(name);
+  head.appendChild(name);
   if (!t.folder) {
     const sug = el("div", "suggest");
     const busy = state.job && state.job.running;
@@ -557,47 +559,58 @@ function headPart(t) {
       reload();
     });
     sug.appendChild(b);
-    meta.appendChild(sug);
+    head.appendChild(sug);
   }
-  meta.appendChild(el("div", "merc-title", t.mercariTitle || ""));
-  // 남은 일: 카드·탭 점과 같은 말(예: "사이즈 필요", "준비 완료")
-  const st = tabStatus(t);
-  meta.appendChild(el("div", "d-stage " + st.cls, st.label));
-  const acts = el("div", "d-actions");
-  const openBtn = el("button", "btn", "폴더 열기");
-  openBtn.disabled = !t.folderExists;
-  openBtn.addEventListener("click", () => filesApi.openFolder(t.id));
-  const txtBtn = el("button", "btn", t.hasTxt ? "설명 글 열기" : "설명 글 만들기");
+  const merc = el("div", "merc-title", t.mercariTitle || "");
+  if (t.sourceUrl) {
+    const a = el("a", "", "메루카리");
+    a.addEventListener("click", () => filesApi.openExternal(t.sourceUrl));
+    merc.appendChild(a);
+  }
+  head.appendChild(merc);
+
+  // 올리기: 이 상품만 후루츠·인스타(아직 안 올라간 쪽만). 빠진 정보가 있으면 회색으로 잠기고 이유를 보여준다.
+  const pills = el("div", "pills");
+  const left = [["fruits", "후루츠", t.fruitsUploadedAt], ["insta", "인스타", t.instaUploadedAt]].filter(([, , at]) => !at);
+  const up = el("button", "pill k");
+  const miss = (t.fruits && t.fruits.missing) || [];
+  if (!left.length) {
+    up.textContent = "둘 다 올라갔어요";
+    up.disabled = true;
+  } else if (!t.folderExists) {
+    up.textContent = "제품명부터 정해 주세요";
+    up.disabled = true;
+  } else if (left.some(([k]) => k === "fruits") && miss.length) {
+    up.textContent = `${miss.join(" · ")} 먼저 채워 주세요`;
+    up.disabled = true;
+  } else {
+    up.textContent = `${left.map(([, n]) => n).join(" · ")} 올리기`;
+    up.addEventListener("click", async () => {
+      await run(() => confirmUpload([t.id], left.map(([k]) => k)));
+      reload();
+    });
+  }
+  pills.appendChild(up);
+  const two = el("div", "two");
+  const txtBtn = el("button", "pill", t.hasTxt ? "설명 글" : "설명 글 만들기");
   txtBtn.disabled = !t.folderExists;
   txtBtn.title = "txt를 텍스트 편집기로 열어요(없으면 양식대로 만들어서)";
   txtBtn.addEventListener("click", async () => {
     await run(() => filesApi.openTxt(t.id));
     reload();
   });
-  acts.append(openBtn, txtBtn);
-  // 인스타 썸네일(실착 3:4)은 있는데 후루츠 썸네일(1:1)이 없으면 만들어 주는 버튼
-  const thumbNames = t.photos.thumbs.map((n) => n.replace(/\.[^.]+$/, "").normalize("NFC"));
-  if (thumbNames.includes("인스타 썸네일") && !thumbNames.includes("후루츠 썸네일")) {
-    const sq = el("button", "btn", "후루츠 썸네일 만들기");
-    sq.title = "인스타 썸네일을 흰 정사각형(1:1)에 넣어 후루츠 썸네일을 만들어요";
-    sq.addEventListener("click", async () => {
-      if (await run(() => filesApi.makeFruitsThumb(t.id))) toast("후루츠 썸네일을 만들었어요.");
-      reload();
-    });
-    acts.append(sq);
-  }
-  const finishBtn = el("button", "btn btn-finish");
+  const finishBtn = el("button", "pill");
   finishBtn.innerHTML = '넘기기<svg viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>';
-  finishBtn.title = "업로드 완료 폴더로 옮기고 탭을 닫아요";
+  finishBtn.title = "업로드 완료 폴더로 옮기고 목록에서 빼요";
   finishBtn.addEventListener("click", async () => {
     if (!confirm(`"${t.folder || t.mercariTitle}" 을(를) 업로드 완료로 넘길까요?`)) return;
     await run(() => filesApi.finish(t.id));
     toast("업로드 완료로 넘겼어요.");
     reload();
   });
-  acts.append(finishBtn);
-  meta.appendChild(acts);
-  head.append(merc, meta);
+  two.append(txtBtn, finishBtn);
+  pills.appendChild(two);
+  head.appendChild(pills);
   return head;
 }
 
@@ -616,20 +629,21 @@ function problemPart(t) {
   return wrap;
 }
 
-// 사진: 순서 바꾸기, 파인더에서 추가, 실착·실측 사진 전용 칸
-function photoPart(t) {
-  const { sec } = section("끌어서 순서 변경 · 왼쪽 탭에 놓으면 그 제품으로 이동 · 두 번 클릭하면 크게 보기");
-  const photos = el("div", "photos");
-  if (!t.folderExists) {
-    photos.appendChild(el("div", "no-folder", "제품명을 입력하면 폴더가 생기고, 그다음 사진을 여기로 끌어다 놓을 수 있어요."));
-    sec.appendChild(photos);
-    return sec;
-  }
-  const grid = el("div", "grid");
-  t.photos.thumbs.forEach((n) => grid.appendChild(photoTile(t, n, n.replace(/\.[^.]+$/, ""), { reorderable: false })));
+// 왼쪽 세로 썸네일: 누르면 크게, 끌어서 순서 변경(번호 사진 위에 놓으면 그 앞으로), 왼쪽 목록에 놓으면 그 상품으로 이동
+function photoStrip(t) {
+  const strip = el("div", "pstrip");
+  if (!t.folderExists) return strip;
+  const big = currentBig(t);
+  const add = (n, badge, reorderable) => {
+    const tile = photoTile(t, n, badge, { reorderable });
+    if (n === big) tile.classList.add("on");
+    tile.addEventListener("click", () => showBig(t, n));
+    strip.appendChild(tile);
+    return tile;
+  };
+  t.photos.thumbs.forEach((n) => add(n, n.replace(/\.[^.]+$/, "").replace(/ 썸네일$/, ""), false));
   t.photos.numbered.forEach((n, i) => {
-    const tile = photoTile(t, n, String(i + 1), { reorderable: true });
-    // 번호 사진 위에 놓으면 그 앞으로 끼워 넣는다.
+    const tile = add(n, String(i + 1), true);
     tile.addEventListener("dragover", (e) => {
       if (!isPhotoDrag(e)) return;
       e.preventDefault();
@@ -648,11 +662,52 @@ function photoPart(t) {
       await run(() => filesApi.reorder(t.id, order));
       reload();
     });
-    grid.appendChild(tile);
   });
-  t.photos.others.forEach((n) => grid.appendChild(photoTile(t, n, n.replace(/\.[^.]+$/, ""), { reorderable: false })));
-  photos.appendChild(grid);
-  photos.appendChild(el("div", "drop-hint", "파인더에서 사진을 끌어다 놓으면 다음 번호로 추가돼요. 번호 사진을 빈 곳에 놓으면 맨 뒤로 가요."));
+  t.photos.others.forEach((n) => add(n, n.replace(/\.[^.]+$/, ""), false));
+  const plus = el("div", "strip-add", "+");
+  plus.title = "파인더에서 사진을 큰 사진 칸에 끌어다 놓으면 추가돼요";
+  strip.appendChild(plus);
+  return strip;
+}
+
+// 가운데 큰 사진: ‹ › 로 넘기기, 두 번 클릭하면 미리보기로 크게. 파인더 사진을 놓으면 다음 번호로 추가.
+function photoViewer(t) {
+  const v = el("div", "viewer");
+  const crumb = el("div", "vcrumb");
+  const big = currentBig(t);
+  crumb.append(el("span", "u", "업로드 파일"), el("i", "", "›"), el("span", t.folder ? "u" : "", t.folder || "제품명 없음"));
+  if (big) crumb.append(el("i", "", "›"), el("span", "", big));
+  if (t.folderExists) crumb.firstChild.addEventListener("click", () => filesApi.openFolder(t.id));
+  v.appendChild(crumb);
+
+  const photos = el("div", "photos");
+  if (!t.folderExists) {
+    photos.appendChild(el("div", "no-folder", "오른쪽에 제품명을 입력하면 폴더가 생기고, 그다음 사진을 여기로 끌어다 놓을 수 있어요."));
+    v.appendChild(photos);
+    return v;
+  }
+  const list = allPhotos(t);
+  if (big) {
+    const img = el("img", "big");
+    filesApi.thumb(t.id, big, 1400).then((src) => (img.src = src)).catch(() => {});
+    img.title = "두 번 클릭하면 크게 보기";
+    img.addEventListener("dblclick", () => filesApi.openPhoto(t.id, big));
+    photos.appendChild(img);
+    const i = list.indexOf(big);
+    if (list.length > 1) {
+      const l = el("button", "arr l", "‹");
+      l.addEventListener("click", () => showBig(t, list[(i - 1 + list.length) % list.length]));
+      const r = el("button", "arr r", "›");
+      r.addEventListener("click", () => showBig(t, list[(i + 1) % list.length]));
+      photos.append(l, r);
+    }
+    photos.appendChild(el("span", "count", `${i + 1} / ${list.length}`));
+  } else {
+    const empty = el("div", "empty-photos");
+    empty.appendChild(el("b", "", "사진 없음"));
+    empty.appendChild(el("span", "", "파인더에서 사진을 여기로 끌어다 놓으면 추가돼요"));
+    photos.appendChild(empty);
+  }
   photos.addEventListener("dragover", (e) => {
     if (isFileDrag(e) || isPhotoDrag(e)) {
       e.preventDefault();
@@ -666,6 +721,7 @@ function photoPart(t) {
     e.preventDefault();
     photos.classList.remove("drop");
     if (isPhotoDrag(e)) {
+      // 번호 사진을 큰 사진 칸에 놓으면 맨 뒤로
       const p = JSON.parse(e.dataTransfer.getData(PHOTO_TYPE));
       if (p.id !== t.id || !p.reorderable) return;
       const order = t.photos.numbered.filter((x) => x !== p.name).concat(p.name);
@@ -677,10 +733,11 @@ function photoPart(t) {
     }
     reload();
   });
-  sec.appendChild(photos);
-  // 이 제품 전용 칸: 제품을 찾을 필요가 없어서 빠르다.
-  const drops = el("div", "mini-drops");
-  drops.appendChild(
+  v.appendChild(photos);
+
+  // 아래: 이 상품 전용 놓기 칸 + 사진 도구
+  const bar = el("div", "vbar");
+  bar.appendChild(
     miniDrop("실착 사진", "인스타 썸네일 + 후루츠 썸네일(1:1)을 바로 만들어요", async (paths) => {
       const has = t.photos.thumbs.length > 0;
       const replace = has && confirm("이미 썸네일이 있어요. 새 실착 사진으로 바꿀까요?\n(취소하면 착용 사진으로만 추가해요)");
@@ -688,13 +745,30 @@ function photoPart(t) {
       if (r) toast(r.includes("인스타 썸네일.jpg") ? "썸네일을 만들었어요." : "착용 사진으로 추가했어요.");
     })
   );
-  drops.appendChild(
+  bar.appendChild(
     miniDrop("실측 사진", "Claude가 이 사진만 보고 실측 칸을 채워요", async (paths) => {
       if (await run(() => filesApi.addMeasure(t.id, paths))) toast("실측 읽는 중…");
     })
   );
-  sec.appendChild(drops);
-  return sec;
+  v.appendChild(bar);
+  const tools = el("div", "plinks");
+  const openBtn = el("button", "", "폴더 열기");
+  openBtn.addEventListener("click", () => filesApi.openFolder(t.id));
+  tools.appendChild(openBtn);
+  // 인스타 썸네일(실착 3:4)은 있는데 후루츠 썸네일(1:1)이 없으면 만들어 주는 버튼
+  const thumbNames = t.photos.thumbs.map((n) => n.replace(/\.[^.]+$/, "").normalize("NFC"));
+  if (thumbNames.includes("인스타 썸네일") && !thumbNames.includes("후루츠 썸네일")) {
+    const sq = el("button", "", "후루츠 썸네일 만들기");
+    sq.title = "인스타 썸네일을 흰 정사각형(1:1)에 넣어 후루츠 썸네일을 만들어요";
+    sq.addEventListener("click", async () => {
+      if (await run(() => filesApi.makeFruitsThumb(t.id))) toast("후루츠 썸네일을 만들었어요.");
+      reload();
+    });
+    tools.appendChild(sq);
+  }
+  tools.appendChild(el("span", "drop-hint", "썸네일을 끌어 순서 변경 · 왼쪽 목록에 놓으면 그 상품으로 이동"));
+  v.appendChild(tools);
+  return v;
 }
 
 // 상품 정보: 후루츠 고르는 칸 + 설명 글(txt)에 들어가는 실측·소재·하자를 한 폼으로.
@@ -703,7 +777,7 @@ function photoPart(t) {
 function infoPart(t) {
   const f = t.fruits || {};
   const miss = f.missing || [];
-  const { sec, st } = section(miss.length ? `${miss.join(", ")}만 고르면 돼요` : "다 채워졌어요");
+  const { sec, st } = section(miss.length ? `${miss.join(", ")}만 고르면 돼요` : "다 채워졌어요", "상품 정보");
   const saved = el("span", "saved", "저장됨");
   st.appendChild(saved);
   const flash = () => {

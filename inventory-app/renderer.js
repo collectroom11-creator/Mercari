@@ -271,12 +271,12 @@ function daysLabel(item) {
   return { text: days === 0 ? "오늘" : `${days}일째`, warn: !!item.listedAt && days >= 14 };
 }
 
-// 재고 카드: 왼쪽 작은 정사각 사진, 오른쪽에 판매가(크게, 바로 수정) / 원가 · 마진(작게).
-// 라벨은 반복하지 않는다. 경과일은 오른쪽 위 작은 글씨, 버튼은 마우스를 올렸을 때만.
+// 재고 카드(그레일드 상품 카드처럼): 위에 세로 사진(왼쪽 위 상태 태그), 아래로
+// 원가 · 경과일(작은 회색) / 상품명(굵게) / 원래 메루카리 제목(회색) / 판매가(바로 수정) · 마진 · › 버튼.
 function buildCard(item) {
   const sold = item.status === "판매완료";
   const card = document.createElement("div");
-  card.className = "kcard";
+  card.className = "kcard" + (sold ? " sold" : "");
   card.title = item.title;
 
   const photo = document.createElement("div");
@@ -288,33 +288,69 @@ function buildCard(item) {
   }
   card.appendChild(photo);
 
-  const body = document.createElement("div");
-  body.className = "kbody";
   const price = sold ? item.actualPrice : effectiveListPrice(item);
   const marginOf = (p) => (p === 0 ? "폐기" : p && item.costKrw ? `${Math.round(((p - item.costKrw) / p) * 100)}%` : "-");
+  const margin = document.createElement("span");
+  margin.className = "kmargin";
   const setMargin = (p) => {
     margin.textContent = marginOf(p);
   };
+  setMargin(price);
 
-  // 업로드전 상품: 진행 단계만 표시한다(처리는 업로드전 칸의 '일괄 작업' 창에서).
+  // 사진 왼쪽 위 태그: 업로드전은 진행 단계(처리는 '일괄 작업' 창에서), 판매완료는 SOLD
   const tab = uploadTabs.get(item.id);
+  const tagText = sold ? "SOLD" : tab && tab.stage ? tab.stage.label : "";
+  if (tagText) {
+    const tag = document.createElement("span");
+    tag.className = "ktag " + (sold ? "need" : tab.stage.cls);
+    tag.textContent = tagText;
+    photo.appendChild(tag);
+  }
 
-  // 1줄: 판매가(+ 오른쪽 위 경과일)
+  const body = document.createElement("div");
+  body.className = "kbody";
+
+  // 1줄(작은 회색): 원가(눌러서 현지배송비) · 오른쪽 경과일
+  const meta = document.createElement("div");
+  meta.className = "kmeta";
+  const cost = document.createElement("span");
+  cost.className = "kcost";
+  cost.textContent = `원가 ${item.costKrw.toLocaleString()}`;
+  meta.appendChild(cost);
+  if (item.localShippingJpy) {
+    const ship = document.createElement("span");
+    ship.className = "kship";
+    ship.textContent = `현지 ¥${item.localShippingJpy.toLocaleString()}`;
+    meta.appendChild(ship);
+  }
+  const label = daysLabel(item);
+  if (label) {
+    const days = document.createElement("span");
+    days.className = `kdays${label.warn ? " warn" : ""}`;
+    days.textContent = sold ? `${label.text} 만에` : label.text;
+    meta.appendChild(days);
+  }
+  body.appendChild(meta);
+
+  // 2·3줄: 상품명(업로드 폴더 이름이 있으면 그걸, 없으면 메루카리 제목) / 원래 메루카리 제목
+  const name = document.createElement("div");
+  name.className = "kname";
+  name.textContent = item.uploadFolder || item.title;
+  const orig = document.createElement("div");
+  orig.className = "korig";
+  orig.textContent = item.uploadFolder ? item.title : " ";
+  body.append(name, orig);
+
+  // 4줄: 판매가 · 마진 · (오른쪽) ‹ › 버튼
   const top = document.createElement("div");
   top.className = "ktop";
-  const margin = document.createElement("span");
-  margin.className = "kmargin";
-  setMargin(price);
   if (sold) {
     const p = document.createElement("span");
     p.className = "kprice-text";
     p.textContent = price != null ? price.toLocaleString() : "-";
-    const unit = document.createElement("span");
-    unit.className = "kprice-unit";
-    unit.textContent = price != null ? "원" : "";
     const wrap = document.createElement("span");
     wrap.className = "kprice-wrap";
-    wrap.append(p, unit);
+    wrap.append(p);
     top.appendChild(wrap);
   } else {
     const wrap = document.createElement("label");
@@ -328,6 +364,10 @@ function buildCard(item) {
     // 값을 지워도 추천가가 플레이스홀더로 남는다.
     input.placeholder = fmtNum(item.targetPrice);
     input.title = "판매가 (눌러서 수정)";
+    // 숫자 길이에 맞춰 칸 폭을 정한다(넓은 글꼴이라 자동 폭이 잘 안 맞는다)
+    const fit = () => (input.style.width = `${Math.max(3, (input.value || input.placeholder).length) + 0.6}ch`);
+    fit();
+    input.addEventListener("input", fit);
     // 0은 폐기 처리용이라 그대로 받는다. 칸을 비웠을 때만 추천가로 본다.
     input.addEventListener("input", () => setMargin(input.value.trim() ? parseNum(input.value) : item.targetPrice));
     input.addEventListener("focus", () => input.select());
@@ -341,54 +381,23 @@ function buildCard(item) {
       item.listPrice = value;
       item.listPriceEdited = true;
       input.value = fmtNum(value);
+      fit();
       setMargin(value);
       refreshShopPanels();
     });
-    const unit = document.createElement("span");
-    unit.className = "kprice-unit";
-    unit.textContent = "원";
-    wrap.append(input, unit);
+    wrap.append(input);
     top.appendChild(wrap);
   }
-  const label = daysLabel(item);
-  if (label) {
-    const days = document.createElement("span");
-    days.className = `kdays${label.warn ? " warn" : ""}`;
-    days.textContent = label.text;
-    top.appendChild(days);
-  }
-  body.appendChild(top);
+  top.appendChild(margin);
+  if (sold && price && item.costKrw) margin.classList.add("up");
 
-  // 2줄: 원가 · 마진
-  const sub = document.createElement("div");
-  sub.className = "ksub";
-  const cost = document.createElement("span");
-  cost.className = "kcost";
-  cost.textContent = `원가 ${item.costKrw.toLocaleString()}`;
-  sub.append(cost, document.createTextNode(" · "), margin);
-  body.appendChild(sub);
-
-  if (item.localShippingJpy) {
-    const ship = document.createElement("div");
-    ship.className = "kship";
-    ship.textContent = `현지배송비 ¥${item.localShippingJpy.toLocaleString()} 포함`;
-    body.appendChild(ship);
-  }
-  if (tab && tab.stage) {
-    const stage = document.createElement("span");
-    stage.className = "kstage " + tab.stage.cls;
-    stage.textContent = tab.stage.label;
-    body.appendChild(stage);
-  }
-  card.appendChild(body);
-
-  // 마우스를 올렸을 때만 보이는 버튼: 오른쪽 아래 ‹ (이전 단계) › (다음 단계), 사진 왼쪽 위 ✕ (삭제)
+  // ‹ 이전 단계(마우스를 올렸을 때만) · › 다음 단계(늘 보임)
   const actions = document.createElement("div");
   actions.className = "kactions";
   if (item.status !== "배송전") {
     const back = document.createElement("button");
     back.className = "kback";
-    back.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    back.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     back.title = "이전 단계로";
     back.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -400,7 +409,7 @@ function buildCard(item) {
     const adv = document.createElement("button");
     adv.className = "kadv";
     // 글자 "›"는 기준선 때문에 원 안에서 가운데가 안 맞아서 SVG 화살표를 쓴다.
-    adv.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    adv.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     adv.title = "다음 단계로";
     adv.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -408,7 +417,11 @@ function buildCard(item) {
     });
     actions.appendChild(adv);
   }
-  if (actions.children.length) card.appendChild(actions);
+  top.appendChild(actions);
+  body.appendChild(top);
+  card.appendChild(body);
+
+  // 사진 오른쪽 위 ✕ (삭제): 마우스를 올렸을 때만
   const del = document.createElement("button");
   del.className = "kdel";
   del.textContent = "✕";
@@ -419,7 +432,7 @@ function buildCard(item) {
     await window.api.deleteItem(item.id);
     renderList();
   });
-  card.appendChild(del);
+  photo.appendChild(del);
 
   // 현지배송비는 드물게만 쓰여서 평소엔 숨기고, 원가를 누르면 입력칸을 연다.
   if (!sold) {
@@ -438,7 +451,7 @@ function buildCard(item) {
       pop.hidden = !pop.hidden;
       if (!pop.hidden) shipInput.focus();
     });
-    card.appendChild(pop);
+    body.appendChild(pop);
   }
   return card;
 }
@@ -479,12 +492,12 @@ async function renderList() {
     const sum = colItems.reduce((s, i) => s + ((col.title === "판매완료" ? i.actualPrice : i.costKrw) || 0), 0);
     const man = sum / 10000;
     const sumText = colItems.length ? `${col.title === "판매완료" ? "판매" : "원가"} ${man >= 100 ? Math.round(man) : Math.round(man * 10) / 10}만` : "";
-    colEl.innerHTML = `<div class="kcol-head">${col.title}<span class="kcount">${colItems.length}</span><span class="ksum">${sumText}</span></div>`;
+    colEl.innerHTML = `<div class="kcol-head"><b>${col.title}</b><span class="kcount">${colItems.length}</span><span class="ksum">${sumText}</span></div>`;
     // 업로드전 열: 여러 상품을 한꺼번에 다루는 일(사진 한꺼번에 넣기·여러 개 골라 올리기)은 일괄 작업 창에서.
     if (col.title === "업로드전") {
       const bulkBtn = document.createElement("button");
       bulkBtn.className = "kcol-btn";
-      bulkBtn.textContent = "일괄 작업";
+      bulkBtn.textContent = "일괄 작업 →";
       bulkBtn.title = "사진 한꺼번에 넣기, 여러 제품 골라 올리기";
       bulkBtn.addEventListener("click", () => window.api.openFilesWindow());
       colEl.querySelector(".kcol-head").insertBefore(bulkBtn, colEl.querySelector(".ksum"));
@@ -535,9 +548,6 @@ monthlyModal.addEventListener("click", (e) => {
 
 loadCurrentSettings();
 renderList();
-
-// 사이드바 "파일 관리" - 페이지가 아니라 별도 창을 연다.
-
 
 // 파일 관리 창에서 후루츠 업로드가 끝나 상태가 판매중으로 바뀌면 보드를 다시 그린다.
 window.api.onItemsChanged(() => renderList());
