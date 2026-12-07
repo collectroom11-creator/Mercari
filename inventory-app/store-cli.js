@@ -14,8 +14,9 @@ const [cmd, id, json] = process.argv.slice(2);
 if (cmd === "get") console.log(JSON.stringify(store.loadItems(DB_FILE).find((i) => i.id === id) || null, null, 2));
 else if (cmd === "update") console.log(JSON.stringify(store.updateItem(DB_FILE, id, JSON.parse(json)), null, 2));
 else if (cmd === "delete") console.log(store.deleteItem(DB_FILE, id));
-else if (cmd === "history") for (const h of store.loadHistory(DB_FILE)) if (!id || h.id === id) console.log(JSON.stringify(h));
-else {
+else if (cmd === "history") {
+  for (const h of store.loadHistory(DB_FILE)) if (!id || h.id === id) console.log(JSON.stringify(h));
+} else {
   console.error("사용법: get <id> | update <id> '<json>' | delete <id> | history [id]");
   process.exit(1);
 }
