@@ -36,12 +36,21 @@ let fruitsTax = null;
 // 후루츠 로그인 상태: null = 확인 중, true/false. 앱(메인)이 기억하므로 처음 한 번만 실제로 확인한다.
 let fruitsOk = null;
 let instaOk = null;
+let selfcheck = null; // 하루 한 번 업로드 자가 점검 결과
+// 사이즈 버튼을 전부 펼친 탭(기본은 추천·선택된 것만 보이고 나머지는 접어 둔다).
+const sizeOpen = new Set();
 
 async function reload() {
   if (!fruitsTax) fruitsTax = await api.fruitsTaxonomy();
   api.fruitsStatus().then((v) => {
     if (v !== fruitsOk) {
       fruitsOk = v;
+      if (state) renderDetail();
+    }
+  });
+  api.selfcheckStatus().then((v) => {
+    if (JSON.stringify(v) !== JSON.stringify(selfcheck)) {
+      selfcheck = v;
       if (state) renderDetail();
     }
   });
@@ -84,7 +93,7 @@ function renderJob() {
     return;
   }
   box.hidden = false;
-  box.className = "job" + (j.running ? "" : j.error ? " err" : " ok");
+  box.className = "job" + (j.running ? "" : j.error || /^못 올림|· 못 올림/.test(j.message || "") ? " err" : " ok");
   box.innerHTML = "";
   if (j.running) box.appendChild(el("span", "spin"));
   box.appendChild(el("span", "", j.running ? j.message : j.error || j.message));
@@ -143,7 +152,12 @@ function renderTabs() {
     });
     pic.append(img, check);
     const text = el("div", "t-text");
-    text.appendChild(el("div", "t-name" + (t.folder ? "" : " none"), t.folder || "제품명 없음"));
+    const st = tabStatus(t);
+    const name = el("div", "t-name" + (t.folder ? "" : " none"));
+    const dot = el("span", "t-dot " + st.cls);
+    dot.title = st.label;
+    name.append(dot, document.createTextNode(t.folder || "제품명 없음"));
+    text.appendChild(name);
     const sub = el("div", "t-sub");
     sub.appendChild(el("span", "", `사진 ${t.photos.numbered.length + t.photos.thumbs.length + t.photos.others.length}`));
     // 업로드를 마친 플랫폼만 표시한다(후루츠만 올리고 인스타가 남은 경우 등).
@@ -439,16 +453,29 @@ function fruitsSection(t) {
     await run(() => api.saveFruits(t.id, patch));
     reload();
   };
-  const chips = (label, value, options, key, hint) => {
+  const chips = (label, value, options, key, hint, collapse) => {
     const row = el("div", "frow");
     row.appendChild(el("span", "flabel", label));
     const box = el("div", "chips");
     if (!options.length) box.appendChild(el("span", "chip-hint", hint));
-    for (const o of options) {
-      const c = el("button", "chip" + (o === value ? " on" : ""), o);
+    // 선택지가 많으면(사이즈) 선택된 것·추천 것만 보이고 나머지는 '전체 보기'로 접는다.
+    // 자주 쓰는 사이즈(XS~XL, 바지 28~34, 신발 250~280)는 늘 보이게.
+    const CORE = ["XS", "S", "M", "L", "XL", "28", "29", "30", "31", "32", "33", "34", "250", "255", "260", "265", "270", "275", "280"];
+    const keep = collapse && options.length > 8 && !sizeOpen.has(t.id) ? options.filter((o) => o === value || o === collapse.guess || CORE.includes(o)) : null;
+    for (const o of keep && keep.length ? keep : options) {
+      const c = el("button", "chip" + (o === value ? " on" : ""), o + (collapse && o === collapse.guess ? " · 추천" : ""));
       c.disabled = locked;
       c.addEventListener("click", () => o !== value && save({ [key]: o }));
       box.appendChild(c);
+    }
+    if (keep && keep.length && keep.length < options.length) {
+      const more = el("button", "chip chip-more", `더보기 (${options.length - keep.length})`);
+      more.disabled = locked;
+      more.addEventListener("click", () => {
+        sizeOpen.add(t.id);
+        renderDetail();
+      });
+      box.appendChild(more);
     }
     row.appendChild(box);
     return row;
@@ -462,7 +489,7 @@ function fruitsSection(t) {
     chips("성별", f.gender, fruitsTax.genders, "gender"),
     chips("카테고리", f.category, Object.keys(cats), "category"),
     chips("서브", f.subCategory, subs, "subCategory", "카테고리를 먼저 골라요"),
-    chips("사이즈", f.size, sizes, "size", "서브카테고리를 먼저 골라요"),
+    chips("사이즈", f.size, sizes, "size", "서브카테고리를 먼저 골라요", { guess: f.sizeGuess }),
     chips("상태", f.condition, fruitsTax.conditions, "condition")
   );
   const brow = el("div", "frow");
@@ -492,11 +519,12 @@ function errorBox(e, what) {
   box.appendChild(el("div", "", e.message));
   box.appendChild(el("div", "ferr-at", new Date(e.at).toLocaleString("ko-KR")));
   if (e.shot) {
-    const row = el("div", "ferr-btns");
-    const shot = el("button", "btn", "실패 화면 보기");
-    shot.addEventListener("click", () => run(() => api.openShot(e.shot)));
-    row.appendChild(shot);
-    box.appendChild(row);
+    // 실패 순간 화면을 상자 안에 바로 보여준다. 누르면 크게.
+    const img = el("img", "ferr-shot");
+    img.src = "file://" + encodeURI(e.shot);
+    img.title = "누르면 크게 보기";
+    img.addEventListener("click", () => run(() => api.openShot(e.shot)));
+    box.appendChild(img);
   }
   return box;
 }
@@ -525,6 +553,16 @@ function instaSection(t) {
   }
   if (t.instaError && instaOk === true) sec.appendChild(errorBox(t.instaError, "인스타"));
   return sec;
+}
+
+// 탭 상태 점: 회색 정보 필요 / 파랑 업로드 준비됨 / 빨강 실패 / 초록 둘 다 올라감
+function tabStatus(t) {
+  const fErr = !t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview;
+  const iErr = !t.instaUploadedAt && t.instaError && !t.instaError.preview;
+  if (t.fruitsUploadedAt && t.instaUploadedAt) return { cls: "done", label: "후루츠·인스타 올라감" };
+  if (fErr || iErr) return { cls: "err", label: "업로드 실패" };
+  if (!t.folder || !t.folderExists || (!t.fruitsUploadedAt && t.fruits && t.fruits.missing.length)) return { cls: "need", label: "정보 필요" };
+  return { cls: "ready", label: "업로드 준비됨" };
 }
 
 function renderDetail() {
@@ -609,6 +647,14 @@ function renderDetail() {
   meta.appendChild(acts);
   head.append(merc, meta);
   detailEl.appendChild(head);
+  // 자가 점검에서 막힌 곳이 있으면 맨 위에 알린다.
+  const scBad = selfcheck ? [["후루츠", selfcheck.fruits], ["인스타", selfcheck.insta]].filter(([, r]) => r && !r.ok) : [];
+  for (const [name, r] of scBad) {
+    const e = { ...r, at: selfcheck.at, preview: false };
+    const box = errorBox(e, name);
+    box.firstChild.textContent = `자가 점검: ${name} 화면에서 막힘 · ${r.code} (${r.step}) - 진짜 올리기 전에 고쳐야 해요`;
+    detailEl.appendChild(box);
+  }
   if (t.folderExists) detailEl.appendChild(fruitsSection(t));
   if (t.folderExists) detailEl.appendChild(instaSection(t));
 
@@ -709,14 +755,40 @@ function renderDetail() {
   st2.appendChild(el("span", "", t.hasTxt ? "설명 글(txt)의 Size 줄" : "입력하면 설명 글(txt)이 양식대로 만들어져요"));
   st2.appendChild(saved);
   s2.appendChild(st2);
-  const size = el("input", "field");
-  size.value = t.size;
-  size.placeholder = "예: M (어깨 46.5 / 가슴 55 / 소매 66.5 / 총장 68)";
-  size.addEventListener("change", async () => {
-    if (await run(() => api.saveListing(t.id, { size: size.value.trim() }))) flash();
-    t.size = size.value.trim();
-  });
-  s2.appendChild(size);
+  const sf = t.sizeForm || { free: true, line: t.size };
+  if (sf.free) {
+    // 실측 칸이 없는 종류(신발·가방 등)나 카테고리 전: 한 줄로.
+    const size = el("input", "field");
+    size.value = sf.line;
+    size.placeholder = "예: 26cm (255 추천)";
+    size.addEventListener("change", async () => {
+      if (await run(() => api.saveListing(t.id, { size: size.value.trim() }))) flash();
+    });
+    s2.appendChild(size);
+  } else {
+    // 사이즈 표기 + 실측 칸(후루츠 카테고리에 맞춰). 고치면 Size 줄이 양식대로 다시 써진다.
+    const grid = el("div", "mgrid");
+    const cell = (label, value, ph, onSave) => {
+      const w = el("label", "mcell");
+      w.appendChild(el("span", "", label));
+      const inp = el("input", "field");
+      inp.value = value;
+      inp.placeholder = ph;
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.blur());
+      inp.addEventListener("change", async () => {
+        if (await run(() => onSave(inp.value.trim()))) {
+          flash();
+          reload();
+        }
+      });
+      w.appendChild(inp);
+      return w;
+    };
+    grid.appendChild(cell("사이즈 표기", sf.label, "예: M", (v) => api.saveSize(t.id, { label: v, values: {} })));
+    for (const x of sf.fields) grid.appendChild(cell(x.name, x.value, "cm", (v) => api.saveSize(t.id, { values: { [x.name]: v } })));
+    s2.appendChild(grid);
+    s2.appendChild(el("div", "fmeas", `설명 글에는 이렇게 들어가요: - Size : ${sf.line || "(비어 있음)"}`));
+  }
   detailEl.appendChild(s2);
 
   // 소재 - txt의 "·" 줄. 사진을 한꺼번에 넣으면 Claude가 태그 사진에서 읽어 채운다.

@@ -1,0 +1,267 @@
+// inventory-app/ipc/files.js - main.js에서 나눈 부분
+const { app, BrowserWindow, ipcMain, shell, nativeImage } = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const { updateItem, loadItems } = require("../store");
+const uploadFiles = require("../upload-files");
+const photoshop = require("../photoshop");
+
+const ROOT = path.join(__dirname, "..");
+const appState = require("../app-state");
+const mainM = require("../main");
+const photosM = require("./photos");
+const uploadM = require("./upload");
+
+// ───────── 파일 관리 창 ─────────
+// 업로드전 상품마다 탭 하나. 탭 = ~/Desktop/업로드 파일/<제품명>/ 폴더(item.uploadFolder).
+// 넘기기(item.uploadFinishedAt)를 하면 폴더는 업로드 완료로 가고 탭이 사라진다.
+const UPLOAD_ROOT = path.join(app.getPath("desktop"), "업로드 파일");
+const UPLOAD_DONE_ROOT = path.join(app.getPath("desktop"), "업로드 완료");
+let filesWindow = null;
+const thumbCache = new Map();
+
+function notifyFilesWindow() {
+  if (filesWindow && !filesWindow.isDestroyed()) filesWindow.webContents.send("files-changed");
+}
+
+function openFilesWindow() {
+  if (filesWindow && !filesWindow.isDestroyed()) {
+    filesWindow.show();
+    filesWindow.focus();
+    return;
+  }
+  filesWindow = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 900,
+    minHeight: 560,
+    title: "파일 관리",
+    icon: mainM.APP_ICON_PATH,
+    titleBarStyle: "hiddenInset",
+    trafficLightPosition: { x: 18, y: 18 },
+    backgroundColor: "#F5F5F4",
+    webPreferences: { preload: path.join(ROOT, "files-preload.js") },
+  });
+  filesWindow.loadFile("files.html");
+  filesWindow.on("closed", () => {
+    filesWindow = null;
+  });
+}
+
+function isTabItem(i) {
+  return !i.uploadFinishedAt && (i.status === "업로드전" || i.uploadTabOpen);
+}
+
+function folderDir(item) {
+  return item.uploadFolder ? path.join(UPLOAD_ROOT, item.uploadFolder) : null;
+}
+
+function tabItem(id) {
+  const item = loadItems(mainM.DB_FILE).find((i) => i.id === id);
+  if (!item) throw new Error("상품을 찾을 수 없어요.");
+  return item;
+}
+
+// 한꺼번에 넣은 사진이 Claude 분류를 기다리거나, 분류 못 한 채 남는 보관함.
+// 바탕화면을 어지럽히지 않게 앱 데이터 폴더에 둔다.
+const UNSORTED_ID = "unsorted";
+const UNSORTED_DIR = path.join(app.getPath("userData"), "unsorted");
+
+// 태그 사진 보관함: 오른쪽 칸에 쌓아 두고, 사용자가 제품 탭으로 끌어다 배정한다(Claude가 찾지 않음).
+const TAGS_ID = "tags";
+const TAGS_DIR = path.join(app.getPath("userData"), "tags");
+
+function photoDir(id) {
+  if (id === UNSORTED_ID) {
+    fs.mkdirSync(UNSORTED_DIR, { recursive: true });
+    return UNSORTED_DIR;
+  }
+  if (id === TAGS_ID) {
+    fs.mkdirSync(TAGS_DIR, { recursive: true });
+    return TAGS_DIR;
+  }
+  return tabDir(id);
+}
+
+function tabDir(id) {
+  const dir = folderDir(tabItem(id));
+  if (!dir) throw new Error("먼저 제품명을 입력해서 폴더를 만들어주세요.");
+  return dir;
+}
+
+function cleanName(name) {
+  const n = String(name || "").normalize("NFC").replace(/[\/:]/g, " ").replace(/\s+/g, " ").trim();
+  if (!n || n.startsWith(".")) throw new Error("제품명을 입력해주세요.");
+  return n;
+}
+
+ipcMain.handle("open-files-window", () => openFilesWindow());
+
+ipcMain.handle("files-list", () => {
+  const items = loadItems(mainM.DB_FILE);
+  const tabs = items
+    .filter(isTabItem)
+    .sort((a, b) => (a.statusChangedAt || a.createdAt).localeCompare(b.statusChangedAt || b.createdAt))
+    .map((i) => {
+      const dir = folderDir(i);
+      const exists = !!dir && fs.existsSync(dir);
+      const listing = exists ? uploadFiles.readListing(dir, i.uploadFolder) : { hasTxt: false, size: "", defects: [] };
+      return {
+        id: i.id,
+        mercariTitle: i.title,
+        imageUrl: i.imageUrl,
+        sourceUrl: i.sourceUrl,
+        status: i.status,
+        folder: i.uploadFolder || null,
+        folderExists: exists,
+        photos: exists ? uploadFiles.listPhotos(dir) : { thumbs: [], numbered: [], others: [] },
+        hasTxt: listing.hasTxt,
+        size: listing.hasTxt ? listing.size : i.uploadSize || "",
+        defects: listing.hasTxt ? listing.defects : i.uploadDefects || [],
+        materials: listing.hasTxt ? listing.materials : i.uploadMaterials || [],
+        fruitsUploadedAt: i.fruitsUploadedAt || null,
+        instaUploadedAt: i.instaUploadedAt || null,
+        fruits: uploadM.fruitsInfo(i, listing),
+        sizeForm: uploadM.sizeForm(i, listing),
+        fruitsError: i.fruitsError || null,
+        instaError: i.instaError || null,
+        nameTried: !!i.uploadNameTriedAt,
+      };
+    });
+  const linked = new Set(items.filter((i) => !i.uploadFinishedAt).map((i) => i.uploadFolder).filter(Boolean));
+  const freeFolders = fs.existsSync(UPLOAD_ROOT)
+    ? fs
+        .readdirSync(UPLOAD_ROOT, { withFileTypes: true })
+        .map((d) => ({ dir: d.isDirectory(), name: d.name.normalize("NFC") }))
+        .filter((d) => d.dir && !d.name.startsWith(".") && !linked.has(d.name))
+        .map((d) => d.name)
+    : [];
+  const unsorted = fs.existsSync(UNSORTED_DIR) ? fs.readdirSync(UNSORTED_DIR).filter(uploadFiles.isImage).sort() : [];
+  const tags = fs.existsSync(TAGS_DIR) ? fs.readdirSync(TAGS_DIR).filter(uploadFiles.isImage).sort() : [];
+  return { tabs, freeFolders, unsorted, tags, job: appState.sortJob };
+});
+
+// 후루츠 업로드 정보: 저장된 값 + 기본값(성별/상태, Size 줄에서 추정한 사이즈) + Size 줄에서 읽은 실측 미리보기
+// 원본 사진이 2~12MB라 그대로 띄우면 무겁다 - 맥 미리보기(QuickLook) 썸네일을 만들어 쓴다.
+ipcMain.handle("files-thumb", async (event, id, name) => {
+  const p = path.join(photoDir(id), path.basename(name));
+  const stat = fs.statSync(p);
+  const key = `${p}|${stat.mtimeMs}|${stat.size}`;
+  if (!thumbCache.has(key)) {
+    // 미리보기(QuickLook) 썸네일은 정사각 틀에 여백을 채워서 나와 원래 비율이 안 보인다.
+    // 원본을 직접 열어서 높이 400으로 줄인다(처음 한 번만 무겁고 이후엔 캐시).
+    let img = nativeImage.createFromPath(p);
+    if (img.isEmpty()) img = await nativeImage.createThumbnailFromPath(p, { width: 400, height: 400 });
+    else img = img.resize({ height: 400, quality: "good" });
+    thumbCache.set(key, img.toJPEG(82).length ? "data:image/jpeg;base64," + img.toJPEG(82).toString("base64") : img.toDataURL());
+  }
+  return thumbCache.get(key);
+});
+
+ipcMain.handle("files-set-name", (event, id, rawName) => assignName(id, rawName));
+
+function assignName(id, rawName) {
+  const name = cleanName(rawName);
+  const item = tabItem(id);
+  const taken = loadItems(mainM.DB_FILE).some((i) => i.id !== id && i.uploadFolder === name && !i.uploadFinishedAt);
+  if (taken) throw new Error(`"${name}" 폴더는 다른 상품이 쓰고 있어요.`);
+  const target = path.join(UPLOAD_ROOT, name);
+  const current = folderDir(item);
+  if (current && fs.existsSync(current) && item.uploadFolder !== name) {
+    uploadFiles.renameProduct(UPLOAD_ROOT, item.uploadFolder, name);
+  } else if (!fs.existsSync(target)) {
+    fs.mkdirSync(target, { recursive: true });
+  }
+  updateItem(mainM.DB_FILE, id, { uploadFolder: name });
+  return name;
+}
+
+ipcMain.handle("files-save-listing", (event, id, edits) => {
+  // 사용자가 소재 칸을 직접 고치면 이후 자동 읽기가 덮어쓰지 않게 표시한다.
+  if (edits.materials != null) updateItem(mainM.DB_FILE, id, { uploadMaterialsAuto: false });
+  return saveListing(id, edits);
+});
+
+// 실측/소재/하자 저장. 앱에도 저장하고, 폴더가 있으면 txt에 반영한다. txt가 아직 없으면
+// 지금까지 입력된 값으로 사용자 양식의 txt를 새로 만든다(가격은 재고앱 판매가).
+function saveListing(id, edits) {
+  const patch = {};
+  if (edits.size != null) patch.uploadSize = edits.size;
+  if (edits.defects != null) patch.uploadDefects = edits.defects;
+  if (edits.materials != null) patch.uploadMaterials = edits.materials;
+  const item = updateItem(mainM.DB_FILE, id, patch);
+  const dir = folderDir(item);
+  if (!dir || !fs.existsSync(dir)) return true;
+  if (!uploadFiles.writeListing(dir, item.uploadFolder, edits)) ensureListing(item);
+  return true;
+}
+
+function ensureListing(item) {
+  const dir = folderDir(item);
+  if (!dir || !fs.existsSync(dir)) return false;
+  if (uploadFiles.readListing(dir, item.uploadFolder).hasTxt) return false;
+  const text = uploadFiles.buildListing({
+    productName: item.uploadFolder,
+    size: item.uploadSize || "",
+    materials: item.uploadMaterials || [],
+    defects: item.uploadDefects || [],
+    price: item.listPrice ?? item.targetPrice ?? null,
+    isShoes: photoshop.fitKind(item.uploadFolder) === "shoes",
+  });
+  fs.writeFileSync(path.join(dir, `${item.uploadFolder}.txt`), text);
+  return true;
+}
+
+ipcMain.handle("files-open-txt", (event, id) => {
+  const item = tabItem(id);
+  const dir = tabDir(id);
+  ensureListing(item);
+  return shell.openPath(uploadFiles.txtPath(dir, item.uploadFolder));
+});
+
+ipcMain.handle("files-reorder", (event, id, names) => {
+  uploadFiles.reorderPhotos(tabDir(id), names.map((n) => path.basename(n)));
+  return true;
+});
+
+ipcMain.handle("files-move", (event, fromId, name, toId) => {
+  // 태그 보관함 → 제품 탭: 소재 라벨로 저장하고, 그 제품의 소재를 읽는다.
+  if (fromId === TAGS_ID && toId !== TAGS_ID && toId !== UNSORTED_ID) {
+    const saved = uploadFiles.placePhoto(tabDir(toId), path.join(TAGS_DIR, path.basename(name)), "소재");
+    let reading = true;
+    try {
+      photosM.startMaterialRead(toId);
+    } catch (e) {
+      reading = false; // 다른 작업 중 - 탭의 '태그에서 소재 읽기'로 다시 할 수 있다
+    }
+    return { saved, reading };
+  }
+  // 미분류에서 꺼낸 사진은 원래 파일 이름(IMG_1234 등)이라 받는 쪽 다음 번호로 붙인다.
+  if (fromId === UNSORTED_ID) return uploadFiles.placePhoto(tabDir(toId), path.join(UNSORTED_DIR, path.basename(name)));
+  return uploadFiles.movePhoto(tabDir(fromId), path.basename(name), photoDir(toId));
+});
+
+ipcMain.handle("files-add", (event, id, paths) => uploadFiles.addPhotos(tabDir(id), paths));
+
+// 사진 블럭의 ✕: 바로 지우지 않고 휴지통으로 보낸다(되살릴 수 있게). 번호 사진이면 남은 번호를 다시 매긴다.
+ipcMain.handle("files-delete-photo", async (event, id, name) => {
+  const dir = photoDir(id);
+  const p = path.join(dir, path.basename(name));
+  if (!fs.existsSync(p)) return false;
+  await shell.trashItem(p);
+  if (id !== UNSORTED_ID && id !== TAGS_ID && /^\d+\.[^.]+$/.test(path.basename(name))) uploadFiles.compactNumbers(dir);
+  return true;
+});
+
+ipcMain.handle("files-open-photo", (event, id, name) => shell.openPath(path.join(photoDir(id), path.basename(name))));
+
+ipcMain.handle("files-open-folder", (event, id) => shell.openPath(tabDir(id)));
+
+ipcMain.handle("files-finish", (event, id) => {
+  const item = tabItem(id);
+  if (item.uploadFolder) uploadFiles.finishProduct(UPLOAD_ROOT, UPLOAD_DONE_ROOT, item.uploadFolder);
+  updateItem(mainM.DB_FILE, id, { uploadFinishedAt: new Date().toISOString() });
+  return true;
+});
+
+Object.assign(module.exports, { TAGS_DIR, UNSORTED_DIR, UPLOAD_DONE_ROOT, UPLOAD_ROOT, assignName, folderDir, isTabItem, notifyFilesWindow, saveListing, tabDir, tabItem });

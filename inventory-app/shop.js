@@ -245,6 +245,28 @@ document.getElementById("ledgerImportBtn").addEventListener("click", async () =>
   document.getElementById("ledgerFrame").contentWindow.location.reload();
 });
 
+// 명세서 넣기: 카드 승인내역·통장 xls, 카드 명세서 pdf를 고르면 Claude가 대조해서 바로 반영한다.
+document.getElementById("ledgerStatementBtn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const result = document.getElementById("ledgerImportResult");
+  btn.disabled = true;
+  result.textContent = "명세서와 대조하는 중… (몇 분 걸려요)";
+  const r = await window.api.ledgerStatement();
+  btn.disabled = false;
+  if (r.canceled) {
+    result.textContent = "";
+    return;
+  }
+  if (!r.ok) {
+    result.textContent = `명세서 넣기 실패: ${r.error}`;
+    return;
+  }
+  result.textContent = `추가 ${r.added} · 수정 ${r.updated} · 삭제 ${r.removed}${r.questions.length ? ` · 확인 필요 ${r.questions.length}건` : ""}`;
+  document.getElementById("ledgerFrame").contentWindow.location.reload();
+  const lines = [r.summary, ...(r.questions.length ? ["", "확인이 필요한 것:", ...r.questions.map((q) => `· ${q}`)] : []), ...(r.skipped.length ? ["", "형식이 맞지 않아 안 넣은 것:", ...r.skipped.map((s) => `· ${s}`)] : [])];
+  if (r.questions.length || r.skipped.length) alert(lines.join("\n"));
+});
+
 document.getElementById("ledgerExportBtn").addEventListener("click", async () => {
   const result = document.getElementById("ledgerImportResult");
   const r = await window.api.ledgerExport();

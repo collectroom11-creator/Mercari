@@ -344,6 +344,8 @@ async function uploadOne(listing, opts) {
       return bad.length ? { ok: false, why: "넣은 값이 사라짐: " + bad.join(", ") } : { ok: true };
     });
 
+    // 자가 점검: 끝까지 채워지는지만 보고 창을 닫는다(올리지 않음).
+    if (opts.check) return { ok: true, check: true };
     if (dryRun) {
       keepOpen = true;
       win.setTitle(`후루츠 미리 채우기 - ${label} (업로드 안 함, 확인 후 창을 닫으세요)`);

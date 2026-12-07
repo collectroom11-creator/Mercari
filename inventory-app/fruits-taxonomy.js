@@ -104,6 +104,90 @@ function brandCandidates(name) {
   return out;
 }
 
+// 설명 글 Size 줄 ↔ 칸. "M (어깨 46.5 / 가슴 55 / 소매 66.5 / 총장 68)"
+// txt에 쓰는 짧은 이름과 순서(사용자 양식): 상의 어깨·가슴·소매·총장, 하의 허리·허벅지·밑위·밑단·총장.
+const TXT_NAME = {
+  "어깨 너비": "어깨", "가슴 단면": "가슴", "소매 길이": "소매", "허리 단면": "허리", "엉덩이 단면": "엉덩이",
+  "허벅지 단면": "허벅지", "밑위": "밑위", "밑단 단면(바지)": "밑단", "머리 둘레": "머리둘레", "깊이": "깊이", "챙 길이": "챙",
+  "총장(상의)": "총장", "총장(하의)": "총장", "총장(기타)": "총장",
+};
+const TXT_ORDER = ["어깨", "허리", "가슴", "엉덩이", "허벅지", "밑위", "소매", "밑단", "머리둘레", "깊이", "챙", "총장"];
+
+// 이 서브카테고리에서 쓰는 실측 칸(txt 이름, 양식 순서). 실측 칸이 없는 종류(신발·가방 등)는 [].
+function measureFields(category, subCategory) {
+  const info = subInfo(category, subCategory);
+  const names = [...new Set((info ? info.meas : []).map((l) => TXT_NAME[l]).filter(Boolean))];
+  return names.sort((a, b) => TXT_ORDER.indexOf(a) - TXT_ORDER.indexOf(b));
+}
+
+function parseSizeLine(line) {
+  const s = String(line || "").trim();
+  const m = /^([^(]*?)\s*\(([^)]*)\)\s*(.*)$/.exec(s);
+  if (!m) return { label: s, parts: [], rest: "" };
+  const parts = m[2].split(" / ").map((p) => {
+    const x = /^\s*([^\d\s]+)\s*(.*?)\s*$/.exec(p);
+    return x ? [x[1], x[2]] : [p.trim(), ""];
+  });
+  return { label: m[1].trim(), parts, rest: m[3].trim() };
+}
+
+function buildSizeLine(label, parts, rest = "") {
+  // 실측 칸 이름인데 값이 비었으면 뺀다. 모르는 조각("255 추천" 등)은 그대로 둔다.
+  const filled = parts.filter(([n, v]) => String(v || "").trim() || (n && !TXT_ORDER.includes(n)));
+  const body = filled.map(([n, v]) => [n, String(v || "").trim()].filter(Boolean).join(" ")).join(" / ");
+  return [label.trim(), body ? `(${body})` : "", rest].filter(Boolean).join(" ");
+}
+
+// 카테고리 자동 추천: 폴더 이름의 옷 종류 단어로 고른다. 위에서부터 먼저 맞는 것
+// (구체적인 이름 → 일반 이름 순서: "데님자켓"이 "자켓"보다, "후드집업"이 "후드"보다 먼저).
+// 띄어쓰기는 무시한다("데님 자켓" = "데님자켓"). 모르면 null - 사람이 고른다.
+const CATEGORY_WORDS = [
+  [/부츠/, "신발", "부츠"],
+  [/스니커즈|하이탑|로우탑|운동화/, "신발", "스니커즈"],
+  [/구두|로퍼|더비|옥스포드|슈즈/, "신발", "구두/로퍼"],
+  [/샌들|슬리퍼/, "신발", "샌들/슬리퍼"],
+  [/백팩|리ュック/, "가방", "백팩"],
+  [/크로스백|메신저백/, "가방", "크로스백"],
+  [/숄더백/, "가방", "숄더백"],
+  [/토트/, "가방", "토트백"],
+  [/비니/, "모자", "비니"],
+  [/버킷/, "모자", "버킷"],
+  [/캡$|볼캡/, "모자", "캡"],
+  [/데님자켓|트러커/, "아우터", "데님자켓"],
+  [/(가죽|레더|레ザー)자켓|라이더/, "아우터", "가죽자켓"],
+  [/트랙자켓|트랙탑|져지|저지/, "아우터", "져지"],
+  [/후드집업|집업후드/, "아우터", "후드집업"],
+  [/블루종|봄버|MA-?1/i, "아우터", "봄버/블루종"],
+  [/바람막이|윈드브레이커|아노락/, "아우터", "바람막이"],
+  [/패딩|다운자켓/, "아우터", "패딩"],
+  [/플리스/, "아우터", "플리스"],
+  [/코트|트렌치|파카/, "아우터", "코트"],
+  [/블레이저|테일러드/, "아우터", "블레이저"],
+  [/베스트|조끼/, "아우터", "베스트"],
+  [/자켓|재킷/, "아우터", "자켓"],
+  [/데님팬츠|청바지|데님$|진$/, "하의", "데님팬츠"],
+  [/트랙팬츠/, "하의", "트랙팬츠"],
+  [/카고/, "하의", "카고팬츠"],
+  [/스웨트팬츠/, "하의", "스웨트팬츠"],
+  [/조거/, "하의", "조거팬츠"],
+  [/슬랙스/, "하의", "슬랙스"],
+  [/반바지|쇼츠/, "하의", "반바지"],
+  [/팬츠|치노|바지/, "하의", "코튼팬츠"],
+  [/가디건/, "상의", "가디건"],
+  [/니트|스웨터/, "상의", "니트"],
+  [/후드티|후디/, "상의", "후드티"],
+  [/맨투맨|스웨트셔츠/, "상의", "맨투맨"],
+  [/셔츠/, "상의", "셔츠"],
+  [/반팔/, "상의", "반팔 티셔츠"],
+  [/긴팔|롱슬리브|티셔츠/, "상의", "긴팔 티셔츠"],
+];
+
+function guessCategory(name) {
+  const s = String(name || "").replace(/\s+/g, "");
+  for (const [re, category, subCategory] of CATEGORY_WORDS) if (re.test(s)) return { category, subCategory };
+  return null;
+}
+
 // 업로드 전에 빠진 칸 확인. 빠진 게 있으면 사람이 읽을 이유 목록.
 function missingFields(f) {
   const miss = [];
@@ -116,4 +200,4 @@ function missingFields(f) {
   return miss;
 }
 
-module.exports = { SIZES, CATEGORIES, GENDERS, CONDITIONS, DEFAULTS, subInfo, sizeOptions, measurementsFromSize, guessSize, brandCandidates, missingFields };
+module.exports = { SIZES, CATEGORIES, GENDERS, CONDITIONS, DEFAULTS, subInfo, sizeOptions, measurementsFromSize, guessSize, guessCategory, brandCandidates, missingFields, measureFields, parseSizeLine, buildSizeLine };

@@ -104,3 +104,16 @@ test("listItems: status로 필터링", () => {
   assert.equal(personal.length, 1);
   assert.equal(personal[0].title, "A");
 });
+
+test("이력: 상태·가격이 바뀔 때만 한 줄씩 남는다", () => {
+  const { loadHistory } = require("../store");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inv-hist-"));
+  const file = path.join(dir, "inventory.json");
+  const item = addItem(file, { title: "자켓", sourceUrl: "x", jpyPrice: 1000, costKrw: 10000, targetPrice: 20000 });
+  updateItem(file, item.id, { memo: "메모만" });
+  updateItem(file, item.id, { status: "판매중", listPrice: 30000 });
+  updateItem(file, item.id, { status: "판매중" });
+  deleteItem(file, item.id);
+  const h = loadHistory(file).map((r) => `${r.field}:${r.from}->${r.to}`);
+  assert.deepEqual(h, ["status:null->배송전", "status:배송전->판매중", "listPrice:null->30000", "deleted:판매중->null"]);
+});

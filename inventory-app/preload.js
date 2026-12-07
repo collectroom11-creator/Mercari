@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld("api", {
   menCategories: () => ipcRenderer.invoke("men-categories"),
   ledgerImport: () => ipcRenderer.invoke("ledger-import"),
   ledgerExport: () => ipcRenderer.invoke("ledger-export"),
+  ledgerStatement: (paths, opts) => ipcRenderer.invoke("ledger-statement", paths, opts),
   openFilesWindow: () => ipcRenderer.invoke("open-files-window"),
   onItemsChanged: (callback) => ipcRenderer.on("items-changed", () => callback()),
 });

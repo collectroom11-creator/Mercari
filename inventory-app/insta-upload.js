@@ -274,6 +274,8 @@ async function uploadOne(listing, opts) {
       return { ok: true };
     });
 
+    // 자가 점검: 공유 직전까지 되는지만 보고 창을 닫는다(공유하지 않음).
+    if (opts.check) return { ok: true, check: true };
     if (dryRun) {
       keepOpen = true;
       win.setTitle(`인스타 미리 채우기 - ${label} (공유 안 함, 확인 후 창을 닫으세요)`);

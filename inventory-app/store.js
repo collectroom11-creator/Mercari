@@ -1,4 +1,28 @@
 const fs = require("node:fs");
+const path = require("node:path");
+
+// 재고의 모든 저장은 이 파일의 함수로만 한다(앱 버튼도, Claude가 고칠 때도 - store-cli.js).
+// 그래서 여기서 이력도 남긴다: 상태·가격이 바뀔 때마다 inventory-history.jsonl에 한 줄씩.
+const TRACKED = ["status", "listPrice", "actualPrice", "costKrw", "jpyPrice"];
+
+function historyFile(filePath) {
+  return path.join(path.dirname(filePath), "inventory-history.jsonl");
+}
+
+function logHistory(filePath, rows) {
+  if (!rows.length) return;
+  fs.appendFileSync(historyFile(filePath), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+}
+
+function loadHistory(filePath) {
+  const f = historyFile(filePath);
+  if (!fs.existsSync(f)) return [];
+  return fs
+    .readFileSync(f, "utf-8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+}
 
 function loadItems(filePath) {
   if (!fs.existsSync(filePath)) return [];
@@ -7,8 +31,11 @@ function loadItems(filePath) {
   return JSON.parse(raw);
 }
 
+// 임시 파일에 다 쓴 뒤 이름을 바꿔서, 쓰는 도중에 다른 쪽이 읽어도 반쪽짜리 파일을 보지 않게 한다.
 function saveItems(filePath, items) {
-  fs.writeFileSync(filePath, JSON.stringify(items, null, 2));
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(items, null, 2));
+  fs.renameSync(tmp, filePath);
 }
 
 function addItem(filePath, data) {
@@ -50,6 +77,7 @@ function addItem(filePath, data) {
   };
   items.push(item);
   saveItems(filePath, items);
+  logHistory(filePath, [{ at: item.createdAt, id: item.id, title: item.title, field: "status", from: null, to: item.status }]);
   return item;
 }
 
@@ -57,8 +85,14 @@ function updateItem(filePath, id, patch) {
   const items = loadItems(filePath);
   const idx = items.findIndex((i) => i.id === id);
   if (idx === -1) return null;
-  items[idx] = { ...items[idx], ...patch };
+  const before = items[idx];
+  items[idx] = { ...before, ...patch };
   saveItems(filePath, items);
+  const at = new Date().toISOString();
+  logHistory(
+    filePath,
+    TRACKED.filter((k) => k in patch && patch[k] !== before[k]).map((k) => ({ at, id, title: before.title, field: k, from: before[k] ?? null, to: patch[k] ?? null }))
+  );
   return items[idx];
 }
 
@@ -72,8 +106,12 @@ function deleteItem(filePath, id) {
   const items = loadItems(filePath);
   const next = items.filter((i) => i.id !== id);
   const deleted = next.length !== items.length;
-  if (deleted) saveItems(filePath, next);
+  if (deleted) {
+    saveItems(filePath, next);
+    const gone = items.find((i) => i.id === id);
+    logHistory(filePath, [{ at: new Date().toISOString(), id, title: gone.title, field: "deleted", from: gone.status, to: null }]);
+  }
   return deleted;
 }
 
-module.exports = { loadItems, saveItems, addItem, updateItem, listItems, deleteItem };
+module.exports = { loadItems, saveItems, addItem, updateItem, listItems, deleteItem, loadHistory, historyFile };
