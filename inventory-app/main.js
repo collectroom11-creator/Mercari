@@ -33,6 +33,9 @@ const cutoutMeasure = require("./cutout-measure");
 const listingUpload = require("./listing-upload");
 const fruitsUpload = require("./fruits-upload");
 const fruitsTaxonomy = require("./fruits-taxonomy");
+const instaUpload = require("./insta-upload");
+// 개발용: INV_DEBUG_PORT를 주고 켜면 앱 창들을 크롬 개발자 도구(CDP)로 들여다볼 수 있다.
+if (process.env.INV_DEBUG_PORT) app.commandLine.appendSwitch("remote-debugging-port", process.env.INV_DEBUG_PORT);
 const { runClaude } = require("./claude-runner");
 const { execFile } = require("node:child_process");
 
@@ -643,6 +646,7 @@ ipcMain.handle("files-list", () => {
         instaUploadedAt: i.instaUploadedAt || null,
         fruits: fruitsInfo(i, listing),
         fruitsError: i.fruitsError || null,
+        instaError: i.instaError || null,
         nameTried: !!i.uploadNameTriedAt,
       };
     });
@@ -770,6 +774,75 @@ function recordFruitsResult(id, r, { preview = false } = {}) {
   }
   updateItem(DB_FILE, id, {
     fruitsError: { code: r.code, step: r.step, message: r.message, shot: r.shot, at: new Date().toISOString(), preview },
+  });
+}
+
+// ───── 인스타 (후루츠와 같은 방식) ─────
+let instaLoggedIn = null;
+let instaLoginCheck = null;
+function setInstaLogin(v) {
+  instaLoggedIn = v;
+  notifyFilesWindow();
+}
+ipcMain.handle("files-insta-status", async () => {
+  if (instaLoggedIn === null) {
+    instaLoginCheck = instaLoginCheck || instaUpload.checkLogin(BrowserWindow, FRUITS_ERROR_DIR);
+    instaLoggedIn = await instaLoginCheck;
+    instaLoginCheck = null;
+  }
+  return instaLoggedIn;
+});
+ipcMain.handle("files-insta-login", async () => {
+  const ok = await instaUpload.openLoginWindow(BrowserWindow);
+  // 로그인 창이 닫혔어도 collectroom_인지는 숨은 창으로 다시 확인한다.
+  instaLoggedIn = null;
+  const v = ok ? await instaUpload.checkLogin(BrowserWindow, FRUITS_ERROR_DIR) : false;
+  setInstaLogin(v);
+  return v;
+});
+
+function imageRatio(p) {
+  return new Promise((resolve) =>
+    execFile("/usr/bin/sips", ["-g", "pixelWidth", "-g", "pixelHeight", p], (err, out) => {
+      const w = /pixelWidth: (\d+)/.exec(out || ""), h = /pixelHeight: (\d+)/.exec(out || "");
+      resolve(w && h ? Number(h[1]) / Number(w[1]) : 4 / 3);
+    })
+  );
+}
+
+// 인스타 한 건: 캡션 = txt 전체 그대로, 사진 = 인스타 썸네일 → 1,2,3…(1920 사본, 최대 20장)
+async function instaListing(item, text, photoDirOut) {
+  const dir = folderDir(item);
+  const names = listingUpload.photoOrder(uploadFiles.listPhotos(dir), "insta");
+  fs.mkdirSync(photoDirOut, { recursive: true });
+  const photoPaths = [];
+  for (const [k, n] of names.slice(0, 20).entries()) {
+    const out = path.join(photoDirOut, `${String(k + 1).padStart(2, "0")}.jpg`);
+    await sips(path.join(dir, n), out, 1920);
+    photoPaths.push(out);
+  }
+  return { caption: text.replace(/\r/g, "").trim(), photoPaths, ratio: photoPaths.length ? await imageRatio(photoPaths[0]) : 4 / 3 };
+}
+
+// 개발 확인용: 공유 직전까지 채운 창을 띄운다(올라가지 않음). 화면 버튼은 없다.
+ipcMain.handle("files-insta-preview", (event, id) => {
+  const item = selectedTabs([id])[0];
+  if (!item) throw new Error("제품을 찾을 수 없어요.");
+  return startTask(`인스타 미리 채우는 중: ${item.uploadFolder}`, async () => {
+    const runDir = path.join(app.getPath("userData"), "upload-runs", `insta-preview-${Date.now()}`);
+    const text = fs.readFileSync(path.join(folderDir(item), `${item.uploadFolder}.txt`), "utf-8");
+    const listing = await instaListing(item, item.listPriceEdited ? listingUpload.withPrice(text, item.listPrice) : text, runDir);
+    const r = await instaUpload.uploadOne(listing, { BrowserWindow, errorDir: FRUITS_ERROR_DIR, label: item.uploadFolder, dryRun: true });
+    recordInstaResult(item.id, r, { preview: true });
+    if (!r.ok) throw new Error(`[${r.code}] ${r.step}: ${r.message}`);
+    return "인스타 창에 공유 직전까지 채워 뒀어요(공유는 안 눌렀어요).";
+  });
+});
+
+function recordInstaResult(id, r, { preview = false } = {}) {
+  if (!r.ok && r.code === "I-LOGIN") setInstaLogin(false);
+  updateItem(DB_FILE, id, {
+    instaError: r.ok ? null : { code: r.code, step: r.step, message: r.message, shot: r.shot, at: new Date().toISOString(), preview },
   });
 }
 
@@ -1309,7 +1382,7 @@ ipcMain.handle("files-ps-fit", () => {
 });
 
 // ───────── 3단계: 후루츠 / 인스타 업로드 ─────────
-// platforms: ["fruits"], ["insta"], ["fruits","insta"]. 제품마다 차례로 Claude를 불러 크롬으로 올린다.
+// platforms: ["fruits"], ["insta"], ["fruits","insta"]. 제품마다 앱 안의 숨은 창에서 고정 스크립트로 올린다.
 // 후루츠에 올라가면 재고앱에서 판매중으로, 두 곳 다 끝나면 폴더를 업로드 완료로 옮기고 탭을 닫는다.
 const PLATFORM_LABEL = { fruits: "후루츠", insta: "인스타" };
 
@@ -1334,10 +1407,9 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
   setJob({ cancellable: true });
   return startTask("업로드 준비 중…", async () => {
     // 작업 목록: 제품마다 고른 플랫폼 순서대로. 이미 올린 건 뺀다.
-    const tasks = [];
     const fruitsTasks = [];
+    const instaTasks = [];
     const skipped = [];
-    let chromeWasRunning = null;
     const runDir = path.join(app.getPath("userData"), "upload-runs", String(Date.now()));
     fs.mkdirSync(runDir, { recursive: true });
     try {
@@ -1355,29 +1427,11 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
             skipped.push(`${label}(이미 올림)`);
             continue;
           }
-          // 후루츠는 Claude 없이 고정 스크립트로 올린다(아래에서 따로 처리).
-          if (platform === "fruits") {
-            fruitsTasks.push({ id: item.id, label, text });
-            continue;
-          }
-          const names = listingUpload.photoOrder(uploadFiles.listPhotos(dir), platform);
-          if (!names.length) {
-            skipped.push(`${label}(사진 없음)`);
-            continue;
-          }
-          // 크롬 파일 업로드는 한 번에 10MB까지라 긴 변 1920으로 줄인 사본을 올린다(원본은 그대로).
-          const taskDir = path.join(runDir, String(tasks.length + 1));
-          fs.mkdirSync(taskDir);
-          const photoPaths = [];
-          for (const [k, n] of names.entries()) {
-            const out = path.join(taskDir, `${String(k + 1).padStart(2, "0")}.jpg`);
-            await sips(path.join(dir, n), out, 1920);
-            photoPaths.push(out);
-          }
-          tasks.push({ id: item.id, label, platform, productName: item.uploadFolder, text, photoPaths });
+          // 후루츠·인스타 모두 Claude 없이 고정 스크립트로 올린다(아래에서 따로 처리).
+          (platform === "fruits" ? fruitsTasks : instaTasks).push({ id: item.id, label, text });
         }
       }
-      if (!tasks.length && !fruitsTasks.length) return skipped.join(", ") || "올릴 게 없어요.";
+      if (!fruitsTasks.length && !instaTasks.length) return skipped.join(", ") || "올릴 게 없어요.";
       if (abort.signal.aborted) throw new Error("업로드를 중지했어요. 아직 아무것도 안 올렸어요.");
 
       const done = [];
@@ -1401,40 +1455,25 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
         }
         notifyMainWindow();
       }
-      if (!tasks.length) {
-        for (const it of items) finishIfBothDone(it.id);
-        return [done.length ? `올림: ${done.join(", ")}` : "", failed.length ? `못 올림: ${failed.join(" / ")}` : "", skipped.length ? `건너뜀: ${skipped.join(", ")}` : ""]
-          .filter(Boolean)
-          .join(" · ");
-      }
-
-      // 크롬이 꺼져 있으면 Claude가 크롬을 못 쓴다 - 뒤에서 켜두고, 앱이 켠 거면 끝나고 다시 끈다.
-      chromeWasRunning = await isChromeRunning();
-      if (!chromeWasRunning) await new Promise((r) => execFile("/usr/bin/open", ["-g", "-a", "Google Chrome"], () => setTimeout(r, 5000)));
-      // 한 번만 불러서 크롬 창 하나로 전부 처리하고, 끝나면 그 창을 닫게 한다.
-      setJob({ message: `${tasks.length}건 올리는 중… (건당 3분 정도)` });
-      const { output } = await runClaude({
-        prompt: listingUpload.batchPrompt(tasks),
-        cwd: runDir,
-        schema: listingUpload.BATCH_SCHEMA,
-        chrome: true,
-        timeoutMs: (10 + tasks.length * 10) * 60 * 1000,
-        signal: abort.signal,
-      }).catch((e) => {
-        // 중간에 멈추면 어디까지 올라갔는지 Claude가 알려주지 못한다.
-        if (e.aborted) throw new Error("업로드를 중지했어요. 멈추기 전에 올라간 게 있을 수 있으니 후루츠·인스타를 확인해주세요.");
-        throw e;
-      });
-
-      tasks.forEach((t, k) => {
-        const r = (output.results || []).find((x) => x.task === k + 1);
-        if (r && r.uploaded) {
-          markUploaded(t.id, t.platform, r.url || null);
-          done.push(t.label);
-        } else {
-          failed.push(`${t.label}: ${(r && r.problem) || "결과 없음"}`);
+      // 인스타: 한 건씩. 실패하면 오류 코드를 제품에 남기고 다음 건으로.
+      for (const [k, it] of instaTasks.entries()) {
+        if (abort.signal.aborted) {
+          failed.push(`${it.label}: 중지해서 안 올림`);
+          continue;
         }
-      });
+        setJob({ message: `인스타 ${k + 1}/${instaTasks.length} 올리는 중… ${it.label}` });
+        const item = tabItem(it.id);
+        const listing = await instaListing(item, it.text, path.join(runDir, `insta-${k + 1}`));
+        const r = await instaUpload.uploadOne(listing, { BrowserWindow, errorDir: FRUITS_ERROR_DIR, label: item.uploadFolder });
+        recordInstaResult(it.id, r);
+        if (r.ok) {
+          markUploaded(it.id, "insta", r.url || null);
+          done.push(it.label);
+        } else {
+          failed.push(`${it.label}: [${r.code}] ${r.step} - ${r.message}`);
+        }
+        notifyMainWindow();
+      }
       for (const it of items) finishIfBothDone(it.id);
       notifyMainWindow();
       return [done.length ? `올림: ${done.join(", ")}` : "", failed.length ? `못 올림: ${failed.join(" / ")}` : "", skipped.length ? `건너뜀: ${skipped.join(", ")}` : ""]
@@ -1444,14 +1483,9 @@ ipcMain.handle("files-upload", (event, ids, platforms) => {
       if (uploadAbort === abort) uploadAbort = null;
       setJob({ cancellable: false });
       fs.rmSync(runDir, { recursive: true, force: true });
-      if (chromeWasRunning === false) execFile("/usr/bin/osascript", ["-e", 'tell application "Google Chrome" to quit'], () => {});
     }
   });
 });
-
-function isChromeRunning() {
-  return new Promise((r) => execFile("/usr/bin/pgrep", ["-x", "Google Chrome"], (err) => r(!err)));
-}
 
 function markUploaded(id, platform, url) {
   const item = tabItem(id);

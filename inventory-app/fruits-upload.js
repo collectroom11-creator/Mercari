@@ -389,4 +389,4 @@ async function uploadOne(listing, opts) {
   }
 }
 
-module.exports = { uploadOne, openLoginWindow, checkLogin, STEPS, PARTITION };
+module.exports = { uploadOne, openLoginWindow, checkLogin, STEPS, PARTITION, _helpers: { js, step, waitFor, persistCookies, StepError } };

@@ -35,12 +35,19 @@ async function run(fn) {
 let fruitsTax = null;
 // 후루츠 로그인 상태: null = 확인 중, true/false. 앱(메인)이 기억하므로 처음 한 번만 실제로 확인한다.
 let fruitsOk = null;
+let instaOk = null;
 
 async function reload() {
   if (!fruitsTax) fruitsTax = await api.fruitsTaxonomy();
   api.fruitsStatus().then((v) => {
     if (v !== fruitsOk) {
       fruitsOk = v;
+      if (state) renderDetail();
+    }
+  });
+  api.instaStatus().then((v) => {
+    if (v !== instaOk) {
+      instaOk = v;
       if (state) renderDetail();
     }
   });
@@ -143,6 +150,7 @@ function renderTabs() {
     if (t.fruitsUploadedAt) sub.appendChild(el("span", "done-mark", "후루츠 ✓"));
     if (t.instaUploadedAt) sub.appendChild(el("span", "done-mark", "인스타 ✓"));
     if (!t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview) sub.appendChild(el("span", "err-mark", t.fruitsError.code));
+    if (!t.instaUploadedAt && t.instaError && !t.instaError.preview) sub.appendChild(el("span", "err-mark", t.instaError.code));
     else if (!t.fruitsUploadedAt && t.folder && t.fruits && t.fruits.missing.length) sub.appendChild(el("span", "need-mark", "후루츠 정보"));
     text.appendChild(sub);
     row.append(pic, text);
@@ -425,21 +433,7 @@ function fruitsSection(t) {
   }
   const locked = fruitsOk !== true;
 
-  if (t.fruitsError && !locked) {
-    const e = t.fruitsError;
-    const box = el("div", "ferr");
-    box.appendChild(el("b", "", `${e.preview ? "미리 채우기" : "업로드"} 실패 · ${e.code} (${e.step})`));
-    box.appendChild(el("div", "", e.message));
-    box.appendChild(el("div", "ferr-at", new Date(e.at).toLocaleString("ko-KR")));
-    if (e.shot) {
-      const row = el("div", "ferr-btns");
-      const shot = el("button", "btn", "실패 화면 보기");
-      shot.addEventListener("click", () => run(() => api.openShot(e.shot)));
-      row.appendChild(shot);
-      box.appendChild(row);
-    }
-    sec.appendChild(box);
-  }
+  if (t.fruitsError && !locked) sec.appendChild(errorBox(t.fruitsError, "후루츠"));
 
   const save = async (patch) => {
     await run(() => api.saveFruits(t.id, patch));
@@ -488,6 +482,48 @@ function fruitsSection(t) {
   }
   sec.appendChild(form);
 
+  return sec;
+}
+
+// 업로드 실패 상자(후루츠·인스타 공용): 오류 코드, 이유, 시각, 실패 화면 버튼.
+function errorBox(e, what) {
+  const box = el("div", "ferr");
+  box.appendChild(el("b", "", `${what} ${e.preview ? "미리 채우기" : "업로드"} 실패 · ${e.code} (${e.step})`));
+  box.appendChild(el("div", "", e.message));
+  box.appendChild(el("div", "ferr-at", new Date(e.at).toLocaleString("ko-KR")));
+  if (e.shot) {
+    const row = el("div", "ferr-btns");
+    const shot = el("button", "btn", "실패 화면 보기");
+    shot.addEventListener("click", () => run(() => api.openShot(e.shot)));
+    row.appendChild(shot);
+    box.appendChild(row);
+  }
+  return box;
+}
+
+// 인스타: 고를 건 없고(캡션 = txt 그대로, 비율 = 원본) 로그인 상태와 오류만 보여준다.
+function instaSection(t) {
+  const sec = el("div", "sec fsec");
+  const st = el("div", "sec-title");
+  st.appendChild(el("h3", "", "인스타"));
+  st.appendChild(el("span", "", t.instaUploadedAt ? "올림" : instaOk ? "업로드 준비됨 · 캡션은 설명 글 그대로, 비율은 원본" : ""));
+  sec.appendChild(st);
+  if (instaOk !== true) {
+    const bar = el("div", "flogin");
+    if (instaOk === null) bar.appendChild(el("span", "", "인스타 로그인 확인 중…"));
+    else {
+      bar.appendChild(el("span", "", "collectroom_ 계정으로 한 번만 로그인하면 계속 유지돼요."));
+      const lg = el("button", "btn btn-primary", "인스타 로그인");
+      lg.addEventListener("click", async () => {
+        const ok = await run(() => api.instaLogin());
+        toast(ok ? "인스타 로그인 완료" : "collectroom_ 로그인이 확인되지 않았어요");
+        reload();
+      });
+      bar.appendChild(lg);
+    }
+    sec.appendChild(bar);
+  }
+  if (t.instaError && instaOk === true) sec.appendChild(errorBox(t.instaError, "인스타"));
   return sec;
 }
 
@@ -574,6 +610,7 @@ function renderDetail() {
   head.append(merc, meta);
   detailEl.appendChild(head);
   if (t.folderExists) detailEl.appendChild(fruitsSection(t));
+  if (t.folderExists) detailEl.appendChild(instaSection(t));
 
   // 사진
   const sec = el("div", "sec");
@@ -754,7 +791,7 @@ function confirmUpload(ids, platforms) {
     alert(`후루츠 정보가 빠진 제품이 있어요. 탭에서 골라주세요.\n\n${missing.join("\n")}`);
     return null;
   }
-  const how = platforms.includes("insta") ? "후루츠는 건당 30초 안팎, 인스타는 크롬에서 Claude가 건당 몇 분씩 작업해요." : "건당 30초 안팎이에요.";
+  const how = platforms.includes("insta") ? "후루츠는 건당 30초, 인스타는 건당 1분 안팎이에요(크롬 필요 없음)." : "건당 30초 안팎이에요.";
   if (!confirm(`${where}에 올릴까요?\n\n${names.join("\n")}\n\n${how}`)) return null;
   return api.upload(ids, platforms);
 }
