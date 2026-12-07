@@ -169,7 +169,7 @@ function renderTabs() {
     if (t.instaUploadedAt) sub.appendChild(el("span", "done-mark", "인스타 ✓"));
     if (!t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview) sub.appendChild(el("span", "err-mark", t.fruitsError.code));
     if (!t.instaUploadedAt && t.instaError && !t.instaError.preview) sub.appendChild(el("span", "err-mark", t.instaError.code));
-    else if (!t.fruitsUploadedAt && t.folder && t.fruits && t.fruits.missing.length) sub.appendChild(el("span", "need-mark", t.fruits.missing.join("·")));
+    else if (!t.fruitsUploadedAt && t.folder && t.fruits && t.fruits.missing.length) sub.appendChild(el("span", "need-mark", t.fruits.missing.join("·") + " 필요"));
     text.appendChild(sub);
     row.append(pic, text);
     row.addEventListener("click", () => {
@@ -485,6 +485,9 @@ function section(hint, title) {
 }
 
 function renderDetail() {
+  // 같은 상품을 다시 그릴 때(칩 누름·입력 저장 등)는 오른쪽 정보 칸 스크롤 위치를 그대로 둔다
+  const prevInfo = detailEl.querySelector(".pinfo");
+  const keepScroll = prevInfo && detailEl.dataset.tabId === String(activeId) ? prevInfo.scrollTop : 0;
   detailEl.innerHTML = "";
   detailEl.dataset.tabId = String(activeId);
   detailEl.classList.remove("flow");
@@ -511,6 +514,7 @@ function renderDetail() {
   if (t.folderExists) info.appendChild(infoPart(t));
   pv.appendChild(info);
   detailEl.appendChild(pv);
+  if (keepScroll) info.scrollTop = keepScroll;
 }
 
 // 상품별로 지금 크게 보고 있는 사진 이름

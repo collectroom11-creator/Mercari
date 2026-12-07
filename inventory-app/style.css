@@ -658,3 +658,10 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .kadv, .kback { width: 20px; height: 20px; }
 .kdel { width: 18px; height: 18px; right: 2px; top: 2px; }
 .ktag { left: 3px; top: 3px; font-size: 9px; padding: 0 4px; }
+/* 한글이 줄 끝에서 단어 중간에 끊기지 않게(예: "나누/고") */
+body { word-break: keep-all; overflow-wrap: break-word; }
+/* 빈 칸 안내: 칸 가운데, 위에 여백 */
+.kempty { padding: 40px 8px 0; text-align: center; font-size: 12.5px; color: var(--tertiary); }
+/* 경과일(오늘·n일째)은 줄 오른쪽 위 모서리, 상품명 줄 높이에. 상품명은 그 앞에서 말줄임 */
+.kmeta .kdays { position: absolute; top: 8px; right: 6px; margin: 0; line-height: 16px; }
+.kname { padding-right: 56px; }

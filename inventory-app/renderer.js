@@ -510,7 +510,7 @@ async function renderList() {
     }
     const list = document.createElement("div");
     list.className = "klist";
-    if (colItems.length === 0) list.innerHTML = `<div class="kempty">없음</div>`;
+    if (colItems.length === 0) list.innerHTML = `<div class="kempty">${col.title}인 제품이 없습니다</div>`;
     for (const item of colItems) list.appendChild(buildCard(item));
     colEl.appendChild(list);
     board.appendChild(colEl);

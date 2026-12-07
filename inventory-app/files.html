@@ -350,6 +350,22 @@
     .sec-title { margin-bottom: 14px; }
     .sec-title span { font-size: 12px; }
     .suggest { font-size: 12px; }
+    /* 상품명 앞 준비 점(상품 보드와 같게): 초록 = 준비 완료, 빨강 = 아직 */
+    .t-dot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 0 1px; vertical-align: 1px; border-radius: 50%; background: #e16259; }
+    .t-dot.ready, .t-dot.done { background: #4dab9a; }
+    .tab.unsorted-tab .t-dot { display: none; }
+    .t-name { font-weight: 600; }
+    .t-sub { gap: 8px; }
+    .name-input { color: var(--label); }
+    .mcell .field::placeholder { font-weight: 400; color: var(--tertiary); }
+    .mcell > span { color: var(--secondary); }
+    .bulk b { margin-bottom: 2px; }
+    .tags-box .hint { margin-bottom: 6px; }
+    .fw-top { height: 52px; }
+    .drop-panel { top: 52px; }
+    /* 상태 태그: 글자를 칸 정가운데에, 아래 상품명과 간격 좁게 */
+    .ptag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; line-height: 1; font-size: 12px; }
+    .name-input { margin-top: 6px; }
   </style>
 </head>
 <body>
