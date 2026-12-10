@@ -92,9 +92,7 @@ made + "|" + skipped + "|" + errs.join(" ; ");
 
 // jobs: [{src, out, fit:[fw,fh]|null}] - src는 포토샵에 열려 있는 문서의 파일 경로
 function fitAndSaveJsx(jobs) {
-  return `${JSX_COMMON}
-function loadMask(){var d=new ActionDescriptor();var r=new ActionReference();r.putProperty(charIDToTypeID('Chnl'),charIDToTypeID('fsel'));d.putReference(charIDToTypeID('null'),r);var r2=new ActionReference();r2.putEnumerated(charIDToTypeID('Chnl'),charIDToTypeID('Chnl'),charIDToTypeID('Msk '));d.putReference(charIDToTypeID('T   '),r2);executeAction(charIDToTypeID('setd'),d,DialogModes.NO);}
-function maskBounds(d){ loadMask(); var b=d.selection.bounds; d.selection.deselect(); return [b[0].as('px'),b[1].as('px'),b[2].as('px'),b[3].as('px')]; }
+  return `${JSX_COMMON}${JSX_MASK}
 var jobs = ${JSON.stringify(jobs)};
 var saved = app.displayDialogs; app.displayDialogs = DialogModes.NO;
 var o = new JPEGSaveOptions(); o.quality = 12; o.embedColorProfile = true;
@@ -130,7 +128,13 @@ out.join(",") + "|" + errs.join(" ; ");
 }
 
 const JSX_MASK = `
-function loadMask(){var d=new ActionDescriptor();var r=new ActionReference();r.putProperty(charIDToTypeID('Chnl'),charIDToTypeID('fsel'));d.putReference(charIDToTypeID('null'),r);var r2=new ActionReference();r2.putEnumerated(charIDToTypeID('Chnl'),charIDToTypeID('Chnl'),charIDToTypeID('Msk '));d.putReference(charIDToTypeID('T   '),r2);executeAction(charIDToTypeID('setd'),d,DialogModes.NO);}
+// 누끼 범위: 레이어 마스크가 있으면 마스크로, 없으면 레이어의 안 투명한 부분으로 잰다
+// (선택 → 복붙 → 원본 지우기로 딴 누끼는 마스크 없이 레이어 1에 옷만 남는다).
+// 투명한 곳이 없는(누끼 안 딴) 사진은 실패로 친다.
+function selChan(id){var d=new ActionDescriptor();var r=new ActionReference();r.putProperty(charIDToTypeID('Chnl'),charIDToTypeID('fsel'));d.putReference(charIDToTypeID('null'),r);var r2=new ActionReference();r2.putEnumerated(charIDToTypeID('Chnl'),charIDToTypeID('Chnl'),charIDToTypeID(id));d.putReference(charIDToTypeID('T   '),r2);executeAction(charIDToTypeID('setd'),d,DialogModes.NO);}
+function loadMask(){ try { selChan('Msk '); return; } catch(e) {}
+  var doc=app.activeDocument; selChan('Trsp'); var b=doc.selection.bounds;
+  if (b[0].as('px')<=0 && b[1].as('px')<=0 && b[2].as('px')>=doc.width.as('px') && b[3].as('px')>=doc.height.as('px')) { doc.selection.deselect(); throw new Error('누끼없음'); } }
 function maskBounds(d){ loadMask(); var b=d.selection.bounds; d.selection.deselect(); return [b[0].as('px'),b[1].as('px'),b[2].as('px'),b[3].as('px')]; }
 `;
 
@@ -219,20 +223,43 @@ function fitRegionJsx(jobs) {
   return `${JSX_COMMON}${JSX_MASK}
 var jobs = ${JSON.stringify(jobs)};
 var ok=[], errs=[];
+// 변형이 안 되는 사진이 있어도 포토샵 경고창을 띄워 멈추지 말고 오류로 넘긴다.
+// 레이어 크기·위치는 액션(Trnf)으로 바꾼다. 레이어.resize/translate는 사진에 따라
+// "변형 명령은 현재 사용할 수 없습니다"로 막히는 경우가 있는데 액션 변형은 된다.
+function transformLayer(scale, dx, dy){
+  var desc=new ActionDescriptor(); var r=new ActionReference();
+  r.putEnumerated(charIDToTypeID('Lyr '),charIDToTypeID('Ordn'),charIDToTypeID('Trgt')); desc.putReference(charIDToTypeID('null'),r);
+  desc.putEnumerated(charIDToTypeID('FTcs'),charIDToTypeID('QCSt'),charIDToTypeID('Qcsa'));
+  var of=new ActionDescriptor(); of.putUnitDouble(charIDToTypeID('Hrzn'),charIDToTypeID('#Pxl'),dx); of.putUnitDouble(charIDToTypeID('Vrtc'),charIDToTypeID('#Pxl'),dy);
+  desc.putObject(charIDToTypeID('Ofst'),charIDToTypeID('Ofst'),of);
+  desc.putUnitDouble(charIDToTypeID('Wdth'),charIDToTypeID('#Prc'),scale*100); desc.putUnitDouble(charIDToTypeID('Hght'),charIDToTypeID('#Prc'),scale*100);
+  executeAction(charIDToTypeID('Trnf'),desc,DialogModes.NO);
+}
+var savedDialogs = app.displayDialogs; app.displayDialogs = DialogModes.NO;
+// 크기·위치 바꿀 때마다 작업 내역이 사진 한 장에 수십 MB씩 쌓여 스크래치 디스크가 찬다.
+// 시작 전과 한 장마다 작업 내역·클립보드를 비운다(그만큼 되돌리기는 안 된다).
+function purgeAll(){ try { app.purge(PurgeTarget.HISTORYCACHES); } catch(e) {} try { app.purge(PurgeTarget.CLIPBOARDCACHE); } catch(e) {} }
+purgeAll();
 for (var i=0;i<jobs.length;i++){
   var d = app.documents[jobs[i].index];
   try {
-    app.activeDocument = d; var photo = d.layers[0]; d.activeLayer = photo;
+    app.activeDocument = d; var photo = d.layers[0];
+    // 작업 내역을 비운 뒤엔 사진에 따라 레이어 1 변형이 "현재 사용할 수 없습니다"로 막힌다.
+    // 다른 레이어(배경)를 제자리로 한 번 움직이면 풀린다.
+    try { var bg = d.layers[d.layers.length-1]; if (bg != photo) { d.activeLayer = bg; bg.translate(0,0); } } catch(e) {}
+    d.activeLayer = photo;
     var W = d.width.as('px'), H = d.height.as('px'), g = jobs[i].region;
     var b = maskBounds(d), mw = b[2]-b[0], mh = b[3]-b[1];
     var rel = [(g[0]*W-b[0])/mw, (g[1]*H-b[1])/mh, (g[2]*W-b[0])/mw, (g[3]*H-b[1])/mh];
-    photo.resize(jobs[i].scale*100, jobs[i].scale*100, AnchorPosition.MIDDLECENTER);
+    transformLayer(jobs[i].scale, 0, 0);
     b = maskBounds(d); mw = b[2]-b[0]; mh = b[3]-b[1];
     var cx = b[0] + (rel[0]+rel[2])/2*mw, cy = b[1] + (rel[1]+rel[3])/2*mh;
-    photo.translate(W/2 - cx, H/2 - cy);
+    transformLayer(1, W/2 - cx, H/2 - cy);
     ok.push(d.name);
   } catch(e) { errs.push(d.name + ": " + e.message); }
+  purgeAll();
 }
+app.displayDialogs = savedDialogs;
 ok.length + "|" + errs.join(" ; ");
 `;
 }

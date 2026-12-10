@@ -28,7 +28,7 @@ function fruitsInfo(item, listing) {
   const f = { ...fruitsBase(item), brandAuto };
   const sizeLine = listing.hasTxt ? listing.size : item.uploadSize || "";
   const info = fruitsTaxonomy.subInfo(f.category, f.subCategory);
-  const sizeGuess = info ? fruitsTaxonomy.guessSize(sizeLine, fruitsTaxonomy.sizeOptions(f.category, f.subCategory)) : "";
+  const sizeGuess = info ? fruitsTaxonomy.autoSize(f.category, f.subCategory, sizeLine) : "";
   if (info && !f.size) f.size = sizeGuess;
   return {
     ...f,

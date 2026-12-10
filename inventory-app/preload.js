@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld("files", {
   instaPreview: (id) => ipcRenderer.invoke("files-insta-preview", id),
   fruitsPreview: (id) => ipcRenderer.invoke("files-fruits-preview", id),
   openShot: (p) => ipcRenderer.invoke("files-open-shot", p),
+  clearTaskError: (id, kind) => ipcRenderer.invoke("files-clear-task-error", id, kind),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
   pathForFile: (file) => webUtils.getPathForFile(file),
   onChanged: (cb) => ipcRenderer.on("files-changed", () => cb()),

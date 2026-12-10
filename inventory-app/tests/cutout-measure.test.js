@@ -45,3 +45,10 @@ test("areaScale matches the target area regardless of arm spread, capped by the 
   const tall = cm.analyzeAlpha(canvas(100, 100, [[45, 5, 55, 95]]), 100, 100);
   assert.ok(Math.abs(cm.areaScale("coat", tall) - 0.74 / 0.9) < 1e-9);
 });
+
+test("isDetailShot: a full rectangle (moved/shrunk photo) is a detail shot, a cutout is not", () => {
+  const rect = cm.analyzeAlpha(canvas(100, 100, [[20, 10, 100, 100]]), 100, 100);
+  assert.strictEqual(cm.isDetailShot(rect), true);
+  const hood = cm.analyzeAlpha(canvas(100, 100, [[38, 10, 62, 30], [20, 30, 80, 80]]), 100, 100);
+  assert.strictEqual(cm.isDetailShot(hood), false);
+});

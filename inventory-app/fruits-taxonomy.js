@@ -61,11 +61,19 @@ const MEAS_ALIASES = [
   [/^챙/, "챙 길이"],
 ];
 
+// Size 줄에서 실측이 든 괄호. "2 (31추천) (허리 40 / …)"처럼 표기에 괄호가 또 있어도 실측 쪽을 고른다.
+// 실측 괄호가 없으면 첫 괄호("26cm (255 추천)"), 괄호가 아예 없으면 null.
+const MEAS_WORD = /(^|\/)\s*(어깨|가슴|소매|허리|엉덩이|힙|허벅지|밑위|밑단|머리|깊이|챙|총장)/;
+function measGroup(line) {
+  const groups = [...String(line || "").matchAll(/\(([^)]*)\)/g)];
+  return groups.find((g) => MEAS_WORD.test(g[1])) || groups[0] || null;
+}
+
 // "- Size : 42 (어깨 42.5 / 가슴 50 / 소매 62 / 총장 82)" → { "어깨 너비": "42.5", ... } (이 서브카테고리 칸만)
 // "79.5/85.5"처럼 두 값이면 앞 값.
 function measurementsFromSize(sizeLine, labels) {
   const out = {};
-  const inner = /\(([^)]*)\)/.exec(sizeLine || "");
+  const inner = measGroup(sizeLine);
   if (!inner) return out;
   for (const part of inner[1].split("/")) {
     const m = /^\s*([^\d\s]+)\s*([\d.]+)/.exec(part);
@@ -83,6 +91,22 @@ function guessSize(sizeLine, options) {
   if (rec && options.includes(rec[1])) return rec[1];
   const first = String(sizeLine || "").trim().split(/[\s(]/)[0].toUpperCase();
   return options.find((o) => o.toUpperCase() === first) || "";
+}
+
+// 바지는 표기 사이즈 대신 허리 단면(cm) 실측으로 후루츠 사이즈를 정한다(사용자 규칙).
+// 단면×2를 인치로 바꿔 반올림: 40 → 31.5 → 31. 표기 사이즈는 설명 글 Size 줄과 제목에만 쓴다.
+// 허리를 안 쟀으면 "" - 표기로 대신 채우지 않고 사이즈 칸을 비워 둔다.
+function waistSize(sizeLine, options) {
+  const waist = Number(measurementsFromSize(sizeLine, ["허리 단면"])["허리 단면"]);
+  if (!waist) return "";
+  const inch = String(Math.round((waist * 2) / 2.54));
+  return options.includes(inch) ? inch : "";
+}
+
+// 카테고리에 맞는 후루츠 사이즈 자동값. 하의(점프수트 빼고)는 허리 실측, 나머지는 Size 줄 표기.
+function autoSize(category, subCategory, sizeLine) {
+  const options = sizeOptions(category, subCategory);
+  return category === "하의" && subCategory !== "점프수트" ? waistSize(sizeLine, options) : guessSize(sizeLine, options);
 }
 
 // 브랜드 자동: 폴더 이름 앞쪽 영문 단어로 후루츠 브랜드를 찾는다. 긴 것부터 시도
@@ -122,13 +146,13 @@ function measureFields(category, subCategory) {
 
 function parseSizeLine(line) {
   const s = String(line || "").trim();
-  const m = /^([^(]*?)\s*\(([^)]*)\)\s*(.*)$/.exec(s);
+  const m = measGroup(s);
   if (!m) return { label: s, parts: [], rest: "" };
-  const parts = m[2].split(" / ").map((p) => {
+  const parts = m[1].split(" / ").map((p) => {
     const x = /^\s*([^\d\s]+)\s*(.*?)\s*$/.exec(p);
     return x ? [x[1], x[2]] : [p.trim(), ""];
   });
-  return { label: m[1].trim(), parts, rest: m[3].trim() };
+  return { label: s.slice(0, m.index).trim(), parts, rest: s.slice(m.index + m[0].length).trim() };
 }
 
 function buildSizeLine(label, parts, rest = "") {
@@ -200,4 +224,4 @@ function missingFields(f) {
   return miss;
 }
 
-module.exports = { SIZES, CATEGORIES, GENDERS, CONDITIONS, DEFAULTS, subInfo, sizeOptions, measurementsFromSize, guessSize, guessCategory, brandCandidates, missingFields, measureFields, parseSizeLine, buildSizeLine };
+module.exports = { SIZES, CATEGORIES, GENDERS, CONDITIONS, DEFAULTS, subInfo, sizeOptions, measurementsFromSize, guessSize, autoSize, guessCategory, brandCandidates, missingFields, measureFields, parseSizeLine, buildSizeLine };

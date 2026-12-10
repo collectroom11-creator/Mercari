@@ -22,6 +22,33 @@ function setJob(patch) {
   filesM.notifyFilesWindow();
 }
 
+// 상품별 작업(소재·실측 읽기) 실패 이유를 상품에 남긴다. 업로드 실패처럼 오른쪽 정보 칸에 상자로 뜨고,
+// 같은 작업이 성공하거나 사용자가 닫으면 지운다.
+function setTaskError(id, kind, message) {
+  const item = loadItems(mainM.DB_FILE).find((i) => i.id === id);
+  if (!item) return;
+  const errs = { ...(item.taskErrors || {}) };
+  if (message) errs[kind] = { message, at: Date.now() };
+  else delete errs[kind];
+  updateItem(mainM.DB_FILE, id, { taskErrors: errs });
+}
+// 작업 본문을 감싸서: 실패(던진 오류)면 이유를 상품에 남기고, 성공하면 지난 실패를 지운다.
+async function productTask(id, kind, fn) {
+  try {
+    const msg = await fn();
+    setTaskError(id, kind, null);
+    return msg;
+  } catch (e) {
+    setTaskError(id, kind, e.message);
+    throw e;
+  }
+}
+ipcMain.handle("files-clear-task-error", (event, id, kind) => {
+  setTaskError(id, kind, null);
+  filesM.notifyFilesWindow();
+  return true;
+});
+
 function sips(src, out, max) {
   return new Promise((resolve, reject) =>
     execFile("/usr/bin/sips", ["-Z", String(max), "-s", "format", "jpeg", src, "--out", out], (e) => (e ? reject(e) : resolve()))
@@ -82,6 +109,23 @@ async function placeWornPhoto(dir, src) {
   return "인스타 썸네일.jpg";
 }
 
+// 실착 사진을 다른 상품으로 옮긴다. 받는 쪽은 썸네일이 없으면 썸네일이 된다.
+// 보내는 쪽에서 인스타 썸네일이 빠졌으면, 그 사진으로 만든 후루츠 썸네일은 휴지통으로 보내고
+// 남은 착용 사진이 있으면 그걸로 썸네일을 다시 만든다.
+async function moveWornPhoto(fromDir, name, toDir) {
+  if (fromDir === toDir) return name;
+  const base = (n) => path.parse(n).name.normalize("NFC");
+  const wasThumb = base(name) === "인스타 썸네일";
+  const saved = await placeWornPhoto(toDir, path.join(fromDir, name));
+  if (wasThumb) {
+    const { thumbs, others } = uploadFiles.listPhotos(fromDir);
+    for (const n of thumbs) if (base(n) === "후루츠 썸네일") await shell.trashItem(path.join(fromDir, n));
+    const next = others.find(uploadFiles.isWorn);
+    if (next) await placeWornPhoto(fromDir, path.join(fromDir, next));
+  }
+  return saved;
+}
+
 // 탭의 '실착' 칸: 그 제품의 실착 사진으로 바로 인스타 썸네일 + 후루츠 썸네일(1:1)을 만든다(Claude 없음).
 // replace면 기존 썸네일 두 장은 휴지통으로 보내고 새로 만든다. 두 번째 사진부터는 착용.jpg.
 ipcMain.handle("files-add-worn", async (event, id, paths, replace) => {
@@ -122,7 +166,7 @@ ipcMain.handle("files-add-measure", (event, id, paths) => {
     return uploadFiles.placePhoto(dir, tmp, "실측");
   });
   const item = filesM.tabItem(id);
-  return startTask(`${item.uploadFolder} 실측 읽는 중…`, async () => {
+  return startTask(`${item.uploadFolder} 실측 읽는 중…`, () => productTask(id, "실측 읽기", async () => {
     const runDir = path.join(app.getPath("userData"), "measure-runs", String(Date.now()));
     fs.mkdirSync(runDir, { recursive: true });
     try {
@@ -137,20 +181,21 @@ ipcMain.handle("files-add-measure", (event, id, paths) => {
         `옷 실측 사진 ${files.join(", ")} 을 Read로 보고(여러 장이면 동시에 열어) 사이즈 줄 하나를 만들어. 결과는 JSON으로만.`,
         "실측 사진은 줄자를 대고 찍었거나 치수를 손글씨/메모로 적은 사진이야. 보이는 숫자만 쓰고, 안 읽히는 건 지어내지 마.",
         "형식: 상의 `M (어깨 46.5 / 가슴 55 / 소매 66.5 / 총장 68)`, 바지 `30 (허리 40.5 / 밑위 24 / 허벅지 27 / 총장 100 / 밑단 17.5)`. 래글런 소매면 `소매 74.5(래글런)`.",
+        "손글씨 메모에 항목 이름 없이 숫자만 세로로 적혀 있으면 적은 순서는 상의 어깨→소매→가슴→총장(→밑단), 바지 허리→밑위→허벅지→총장→밑단이야. (상의는 소매가 가슴보다 먼저! 양식 순서와 다르니 이름을 맞춰서 옮겨.) 어깨가 없는 옷(래글런 등)은 앞의 어깨만 빠져.",
         `맨 앞 사이즈 표기는 사진에 있으면 그걸, 없으면 지금 사이즈 줄(${current.size || "없음"})이나 메루카리 제목(${item.title})에서 가져와. 그래도 없으면 숫자 괄호 부분만.`,
         "숫자를 하나도 못 읽으면 size는 null, problem에 이유.",
       ].join("\n");
       const { output } = await runClaude({ prompt, cwd: runDir, schema: MEASURE_SCHEMA });
       // 숫자가 하나도 없는 답(예: "M"만)은 실측을 못 읽은 것으로 보고 저장하지 않는다.
       if (!output.size || !/\d/.test(output.size.replace(/^\S+\s*/, ""))) {
-        return `${item.uploadFolder}: 실측 숫자를 못 읽었어요${output.problem ? ` (${output.problem})` : ""}. 다시 넣어보거나 직접 입력해주세요.`;
+        throw new Error(`${item.uploadFolder}: 실측 숫자를 못 읽었어요${output.problem ? ` (${output.problem})` : ""}. 다시 넣어보거나 직접 입력해주세요.`);
       }
       filesM.saveListing(id, { size: output.size });
       return `${item.uploadFolder} 실측: ${output.size}`;
     } finally {
       fs.rmSync(runDir, { recursive: true, force: true });
     }
-  });
+  }));
 });
 
 ipcMain.handle("files-make-fruits-thumb", async (event, id) => {
@@ -189,12 +234,29 @@ const MATERIAL_SCHEMA = {
   required: ["lines", "problem"],
 };
 
+// 다른 작업 중에 태그를 넣으면 버리지 않고 줄 세워 뒀다가, 앞 작업이 끝나는 대로 차례로 읽는다.
+const materialQueue = [];
+function drainMaterialQueue() {
+  while (materialQueue.length && !(appState.sortJob && appState.sortJob.running)) {
+    const next = materialQueue.shift();
+    try {
+      startMaterialRead(next);
+    } catch (e) {
+      // 그 사이 라벨 사진이 지워졌거나 제품이 빠진 경우 - 다음 것으로
+    }
+  }
+}
+
 function startMaterialRead(id) {
   const item = filesM.tabItem(id);
   const dir = filesM.tabDir(id);
   const labels = fs.readdirSync(dir).filter((n) => uploadFiles.isImage(n) && n.normalize("NFC").startsWith("소재"));
   if (!labels.length) throw new Error("이 제품에 소재 라벨 사진이 없어요.");
-  return startTask(`${item.uploadFolder} 소재 읽는 중…`, async () => {
+  if (appState.sortJob && appState.sortJob.running) {
+    if (!materialQueue.includes(id)) materialQueue.push(id);
+    return "queued";
+  }
+  return startTask(`${item.uploadFolder} 소재 읽는 중…`, () => productTask(id, "소재 읽기", async () => {
     const runDir = path.join(app.getPath("userData"), "material-runs", String(Date.now()));
     fs.mkdirSync(runDir, { recursive: true });
     try {
@@ -208,12 +270,13 @@ function startMaterialRead(id) {
         `옷의 세탁·소재 라벨 사진 ${files.join(", ")} 을 Read로 보고 소재(혼용률) 줄을 만들어. 결과는 JSON으로만.`,
         "lines: 앞의 '·' 없이 한 줄씩. 일본어·영어 소재명은 한국어로(表地=겉감, 裏地=안감, 綿=면, ポリエステル=폴리에스터, ポリウレタン=폴리우레탄, ナイロン=나일론, 毛=울, 牛革=소가죽, レーヨン=레이온, アクリル=아크릴, リブ部分=립, 別生地=배색 등). 부위 이름은 '립', '배색'처럼 짧게(립 부분 X).",
         "부위가 나뉘면(겉감/안감/립/배색 등) 부위마다 한 줄에 성분을 이어서: `겉감 면 97% 폴리우레탄 3%`.",
+        "부위 이름 없이 번호로만 나뉘면(FABRIC 1/2, TESSUTO 1/2, 素材1/2, 面料1/2) 번호마다 한 줄: `원단1 울 100%`, `원단2 비스코스 65% 나일론 35%`. 어느 부위인지 추측하지 마. 합이 100%인 묶음이 둘 이상이면 절대 한 목록으로 섞지 마.",
         "부위가 안 나뉘면 성분마다 한 줄, 부위 이름 없이: `면 97%`, `폴리우레탄 3%`. 성분 이름은 줄이지 마.",
         "소재 표시가 안 보이거나 숫자가 안 읽히면 지어내지 말고 lines는 빈 배열, problem에 이유.",
       ].join("\n");
       const { output } = await runClaude({ prompt, cwd: runDir, schema: MATERIAL_SCHEMA });
       const cleaned = photoSort.cleanMaterials({ materials: [{ productId: id, lines: output.lines || [] }] }, [id]);
-      if (!cleaned.length) return `${item.uploadFolder}: 소재를 못 읽었어요${output.problem ? ` (${output.problem})` : ""}.`;
+      if (!cleaned.length) throw new Error(`${item.uploadFolder}: 소재를 못 읽었어요${output.problem ? ` (${output.problem})` : ""}. 라벨을 다시 찍어 넣거나 직접 입력해주세요.`);
       const fresh = filesM.tabItem(id);
       const current = uploadFiles.readListing(dir, fresh.uploadFolder);
       const existing = current.hasTxt ? current.materials : fresh.uploadMaterials || [];
@@ -226,7 +289,7 @@ function startMaterialRead(id) {
     } finally {
       fs.rmSync(runDir, { recursive: true, force: true });
     }
-  });
+  }));
 }
 
 // 파인더에서 "한꺼번에 넣기" 칸에 떨군 사진: 원본은 그대로 두고 미분류 보관함에 복사한 뒤 분류를 시작한다.
@@ -257,7 +320,8 @@ function startTask(message, fn) {
   setJob({ running: true, message, startedAt: Date.now(), error: null });
   fn()
     .then((msg) => setJob({ running: false, message: msg, finishedAt: Date.now() }))
-    .catch((e) => setJob({ running: false, error: e.message, message: null, finishedAt: Date.now() }));
+    .catch((e) => setJob({ running: false, error: e.message, message: null, finishedAt: Date.now() }))
+    .finally(() => setImmediate(drainMaterialQueue));
   return true;
 }
 
@@ -339,7 +403,7 @@ ipcMain.handle("files-ps-saveall", async () => {
   });
 });
 
-// 크기 조정(선택 없음): 포토샵에 열린 사진 중 누끼(레이어 마스크)를 딴 것만 종류별 비율로 가운데 맞춘다.
+// 크기 조정(선택 없음): 포토샵에 열린 사진 중 누끼(레이어 마스크, 또는 지우고 남은 투명 부분)를 딴 것만 종류별 비율로 가운데 맞춘다.
 // 종류는 제품 폴더에서 연 사진이면 제품명으로, 아니면 Claude가 사진을 보고 정한다. 저장은 '일괄 저장'.
 const KIND_SCHEMA = {
   type: "object",
@@ -367,7 +431,7 @@ ipcMain.handle("files-ps-fit", () => {
       : [];
     if (!docs.length) return "포토샵에 열린 사진이 없어요.";
     const masked = docs.filter((d) => d.masked);
-    if (!masked.length) return "누끼(레이어 마스크)를 딴 사진이 없어요.";
+    if (!masked.length) return "누끼 딴 사진이 없어요. 레이어 1에서 배경을 지우거나 마스크를 씌운 사진만 맞춰요.";
 
     const items = loadItems(mainM.DB_FILE).filter((i) => filesM.isTabItem(i) && filesM.folderDir(i));
     const unknown = [];
@@ -403,6 +467,7 @@ ipcMain.handle("files-ps-fit", () => {
     const alphaDir = path.join(app.getPath("userData"), "fit-runs", `a${Date.now()}`);
     fs.mkdirSync(alphaDir, { recursive: true });
     let ok, errs;
+    const detail = [];
     try {
       await photoshop.runJsx(photoshop.alphaExportJsx(masked.map((d, k) => ({ index: d.index, out: path.join(alphaDir, `a${k}.png`) }))));
       const jobs = [];
@@ -414,16 +479,25 @@ ipcMain.handle("files-ps-fit", () => {
         for (let p = 0; p < width * height; p++) alpha[p] = bgra[p * 4 + 3];
         const r = cutoutMeasure.analyzeAlpha(alpha, width, height);
         if (!r) continue;
+        if (cutoutMeasure.isDetailShot(r)) {
+          detail.push(d.name.replace(/\.[^.]+$/, ""));
+          continue;
+        }
         const scale = cutoutMeasure.areaScale(d.kind, r);
         jobs.push({ index: d.index, region: [r.x0, r.y0, r.x1, r.y1], scale });
       }
       setJob({ message: `사진 ${jobs.length}장 크기 맞추는 중…` });
-      [ok, errs] = (await photoshop.runJsx(photoshop.fitRegionJsx(jobs))).split("|");
+      if (jobs.length) [ok, errs] = (await photoshop.runJsx(photoshop.fitRegionJsx(jobs))).split("|");
+      else [ok, errs] = [0, ""];
     } finally {
       fs.rmSync(alphaDir, { recursive: true, force: true });
     }
-    const kinds = masked.map((d) => `${d.name.replace(/\.[^.]+$/, "")}=${photoshop.FIT_LABEL[d.kind]}`).join(", ");
-    return `${ok}장 맞췄어요 (${kinds}). 확인하고 '일괄 저장'을 눌러주세요.${errs ? ` 오류: ${errs}` : ""}`;
+    const kinds = masked
+      .filter((d) => !detail.includes(d.name.replace(/\.[^.]+$/, "")))
+      .map((d) => `${d.name.replace(/\.[^.]+$/, "")}=${photoshop.FIT_LABEL[d.kind]}`)
+      .join(", ");
+    const skipped = detail.length ? ` 디테일컷 ${detail.length}장은 건너뜀 (${detail.join(", ")}).` : "";
+    return `${ok}장 맞췄어요${kinds ? ` (${kinds})` : ""}.${skipped} 확인하고 '일괄 저장'을 눌러주세요.${errs ? ` 오류: ${errs}` : ""}`;
   });
 });
 
@@ -434,6 +508,40 @@ function startSortJob(opts = {}) {
     .then((message) => setJob({ running: false, message, finishedAt: Date.now() }))
     .catch((e) => setJob({ running: false, error: e.message, message: null, finishedAt: Date.now() }));
   return true;
+}
+
+const SORT_BATCH = 20;
+
+// 실착 사진들과 옷 상품들의 앞면을 크게(1600) 놓고 상품 배정을 다시 정해 output.photos를 고친다. 든 비용을 돌려준다.
+async function recheckWorn({ wornCheck, output, shown, photoMap, runDir }) {
+  const hasThumb = (dir) => uploadFiles.listPhotos(dir).thumbs.some((n) => path.parse(n).name.normalize("NFC") === "인스타 썸네일");
+  const products = [];
+  for (const i of shown) {
+    const dir = filesM.folderDir(i);
+    if (!dir || !fs.existsSync(dir)) continue;
+    // 신발은 후보에서 뺀다. 단 제품명이 잘못 지어졌을 수 있어서, 옷 실측(허리·가슴 등)이 있으면 옷으로 본다.
+    const size = `${i.uploadSize || ""} ${output.measurements.filter((m) => m.productId === i.id).map((m) => m.size).join(" ")}`;
+    if (photoshop.fitKind(i.uploadFolder) === "shoes" && !/허리|가슴|어깨|총장/.test(size)) continue;
+    // 이미 썸네일이 있는 상품은 이번에 실착 사진이 배정된 경우에만 후보에 넣는다.
+    if (hasThumb(dir) && !wornCheck.assigned.includes(i.id)) continue;
+    const front = uploadFiles.listPhotos(dir).numbered[0];
+    const p = { id: i.id, folder: i.uploadFolder, image: null };
+    if (front) {
+      p.image = `front-${i.id}.jpg`;
+      await sips(path.join(dir, front), path.join(runDir, p.image), 1600);
+    } else if (fs.existsSync(path.join(runDir, "merc", `${i.id}.jpg`))) p.image = `merc/${i.id}.jpg`;
+    if (p.image) products.push(p);
+  }
+  if (products.length < 2) return 0;
+  const photos = [];
+  for (const f of wornCheck.photos) {
+    await sips(path.join(filesM.UNSORTED_DIR, photoMap.get(f)), path.join(runDir, `worn-${f}`), 1600);
+    photos.push(`worn-${f}`);
+  }
+  const r = await runClaude({ prompt: photoSort.buildWornPrompt({ products, photos }), cwd: runDir, schema: photoSort.WORN_SCHEMA });
+  const answer = ((r.output && r.output.photos) || []).map((x) => ({ ...x, file: String(x.file).replace(/^worn-/, "") }));
+  output.photos = photoSort.applyWornRecheck(output.photos, answer, { photos: wornCheck.photos, validIds: products.map((p) => p.id) });
+  return r.costUsd || 0;
 }
 
 async function runSortJob({ namesOnly }) {
@@ -496,8 +604,40 @@ async function runSortJob({ namesOnly }) {
     ...(fs.existsSync(filesM.UPLOAD_DONE_ROOT) ? fs.readdirSync(filesM.UPLOAD_DONE_ROOT).map((n) => n.normalize("NFC")) : []),
   ].filter((n, k, a) => !n.startsWith(".") && a.indexOf(n) === k);
 
-  const prompt = photoSort.buildPrompt({ products, photos: [...photoMap.keys()], nameExamples });
-  const { output, costUsd } = await runClaude({ prompt, cwd: runDir, schema: photoSort.SCHEMA });
+  // 사진이 많으면 한 번에 다 보내지 않고 SORT_BATCH장씩 나눠 묻는다(104장을 한 번에 보내니 실패했다).
+  const shorts = [...photoMap.keys()];
+  const batches = [];
+  for (let k = 0; k < Math.max(shorts.length, 1); k += SORT_BATCH) batches.push(shorts.slice(k, k + SORT_BATCH));
+  const output = { names: [], photos: [], measurements: [], materials: [] };
+  let costUsd = 0;
+  const batchErrs = [];
+  for (const [b, chunk] of batches.entries()) {
+    if (batches.length > 1) setJob({ message: `사진 ${shorts.length}장 보는 중… (${b + 1}/${batches.length})` });
+    try {
+      const prompt = photoSort.buildPrompt({ products, photos: chunk, nameExamples });
+      const r = await runClaude({ prompt, cwd: runDir, schema: photoSort.SCHEMA });
+      for (const key of Object.keys(output)) {
+        const list = (r.output && r.output[key]) || [];
+        // 제품명은 먼저 나온 것만 쓴다(묶음마다 다르게 지어올 수 있어서).
+        if (key === "names") list.forEach((n) => output.names.some((x) => x.productId === n.productId) || output.names.push(n));
+        else output[key].push(...list);
+      }
+      costUsd += r.costUsd || 0;
+    } catch (e) {
+      batchErrs.push(`${b + 1}번째 묶음(${chunk.length}장): ${e.message}`);
+    }
+  }
+  if (batchErrs.length === batches.length) throw new Error(batchErrs.join(" ; "));
+  // 실착 사진이 한 상품에 여러 장 몰렸으면(비슷한 청바지끼리 헷갈린 것) 크게 다시 보여주고 한 번 더 대조한다.
+  const wornCheck = photoSort.wornRecheck(output.photos, shown.map((i) => i.id));
+  if (wornCheck) {
+    setJob({ message: `실착 사진 ${wornCheck.photos.length}장 다시 대조하는 중…` });
+    try {
+      costUsd += await recheckWorn({ wornCheck, output, shown, photoMap, runDir });
+    } catch (e) {
+      batchErrs.push(`실착 사진 다시 대조: ${e.message}`);
+    }
+  }
   // 나중에 잘못 나눈 걸 되짚을 수 있게 Claude 결과를 기록해 둔다.
   try {
     fs.appendFileSync(
@@ -554,7 +694,8 @@ async function runSortJob({ namesOnly }) {
   if (names.length) parts.push(`제품명 ${names.length}개 제안`);
   if (measured.length) parts.push(`실측 ${measured.length}개 입력`);
   if (toTags) parts.push(`소재 라벨 ${toTags}장은 태그 사진 칸으로`);
+  if (batchErrs.length) parts.push(`실패: ${batchErrs.join(" ; ")}`);
   return parts.join(" · ") || "바뀐 게 없어요.";
 }
 
-Object.assign(module.exports, { selectedTabs, setJob, sips, startMaterialRead, startTask });
+Object.assign(module.exports, { moveWornPhoto, selectedTabs, setJob, sips, startMaterialRead, startTask });

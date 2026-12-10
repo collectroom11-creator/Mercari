@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, shell, nativeImage } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const { execFile } = require("node:child_process");
 const { updateItem, loadItems } = require("../store");
 const uploadFiles = require("../upload-files");
 const photoshop = require("../photoshop");
@@ -140,6 +141,7 @@ ipcMain.handle("files-list", () => {
         sizeForm: uploadM.sizeForm(i, listing),
         fruitsError: i.fruitsError || null,
         instaError: i.instaError || null,
+        taskErrors: i.taskErrors || null,
         nameTried: !!i.uploadNameTriedAt,
       };
     })
@@ -158,20 +160,51 @@ ipcMain.handle("files-list", () => {
 });
 
 // 후루츠 업로드 정보: 저장된 값 + 기본값(성별/상태, Size 줄에서 추정한 사이즈) + Size 줄에서 읽은 실측 미리보기
-// 원본 사진이 2~12MB라 그대로 띄우면 무겁다 - 맥 미리보기(QuickLook) 썸네일을 만들어 쓴다.
+// 원본 사진이 2~12MB라 그대로 띄우면 무겁다 - 줄인 사본을 만들어 쓴다.
+// sips가 만든 JPEG를 그대로 화면에 준다: 아이폰 사진의 방향 정보(EXIF)가 남아 있어서 화면이 똑바로 세워 그린다.
+// (nativeImage로 열면 방향 정보를 버려서 세로 사진이 옆으로 누워 보였다.)
+// 한 번에 4장까지만 만들고, 큰 사진은 줄 맨 앞으로 보낸다.
+const THUMB_PARALLEL = 4;
+const thumbQueue = [];
+let thumbRunning = 0;
+let thumbSeq = 0;
+function pumpThumbs() {
+  while (thumbRunning < THUMB_PARALLEL && thumbQueue.length) {
+    const { p, h, resolve } = thumbQueue.shift();
+    const out = path.join(app.getPath("temp"), `thumb-${process.pid}-${++thumbSeq}.jpg`);
+    thumbRunning++;
+    execFile("/usr/bin/sips", ["-Z", String(h), "-s", "format", "jpeg", "-s", "formatOptions", "82", p, "--out", out], (e) => {
+      let url = null;
+      try {
+        if (!e) url = "data:image/jpeg;base64," + fs.readFileSync(out).toString("base64");
+      } catch (err) {}
+      fs.rm(out, { force: true }, () => {});
+      thumbRunning--;
+      resolve(url);
+      pumpThumbs();
+    });
+  }
+}
+function sipsThumb(p, h) {
+  return new Promise((resolve) => {
+    thumbQueue[h > 400 ? "unshift" : "push"]({ p, h, resolve });
+    pumpThumbs();
+  });
+}
 ipcMain.handle("files-thumb", async (event, id, name, height) => {
   const p = path.join(photoDir(id), path.basename(name));
   const stat = fs.statSync(p);
   // 높이: 썸네일은 400, 일괄 작업 창의 큰 사진은 더 크게 요청한다
   const h = Math.min(1600, Math.max(100, Number(height) || 400));
   const key = `${p}|${stat.mtimeMs}|${stat.size}|${h}`;
+  // 처음 한 번만 만들고 이후엔 캐시. 같은 사진을 동시에 두 번 부르면 한 번만 만든다.
   if (!thumbCache.has(key)) {
-    // 미리보기(QuickLook) 썸네일은 정사각 틀에 여백을 채워서 나와 원래 비율이 안 보인다.
-    // 원본을 직접 열어서 높이 h(기본 400)로 줄인다(처음 한 번만 무겁고 이후엔 캐시).
-    let img = nativeImage.createFromPath(p);
-    if (img.isEmpty()) img = await nativeImage.createThumbnailFromPath(p, { width: h, height: h });
-    else if (img.getSize().height > h) img = img.resize({ height: h, quality: "good" });
-    thumbCache.set(key, img.toJPEG(82).length ? "data:image/jpeg;base64," + img.toJPEG(82).toString("base64") : img.toDataURL());
+    const job = (async () => {
+      const url = await sipsThumb(p, h);
+      return url || (await nativeImage.createThumbnailFromPath(p, { width: h, height: h })).toDataURL();
+    })();
+    thumbCache.set(key, job);
+    job.catch(() => thumbCache.delete(key));
   }
   return thumbCache.get(key);
 });
@@ -246,16 +279,21 @@ ipcMain.handle("files-move", (event, fromId, name, toId) => {
   // 태그 보관함 → 제품 탭: 소재 라벨로 저장하고, 그 제품의 소재를 읽는다.
   if (fromId === TAGS_ID && toId !== TAGS_ID && toId !== UNSORTED_ID) {
     const saved = uploadFiles.placePhoto(tabDir(toId), path.join(TAGS_DIR, path.basename(name)), "소재");
+    // 다른 작업 중이면 줄 세워 뒀다가 끝나는 대로 읽는다("queued")
     let reading = true;
     try {
-      photosM.startMaterialRead(toId);
+      reading = photosM.startMaterialRead(toId) === "queued" ? "queued" : true;
     } catch (e) {
-      reading = false; // 다른 작업 중 - 탭의 '태그에서 소재 읽기'로 다시 할 수 있다
+      reading = false;
     }
     return { saved, reading };
   }
   // 미분류에서 꺼낸 사진은 원래 파일 이름(IMG_1234 등)이라 받는 쪽 다음 번호로 붙인다.
   if (fromId === UNSORTED_ID) return uploadFiles.placePhoto(tabDir(toId), path.join(UNSORTED_DIR, path.basename(name)));
+  // 실착 사진(착용·인스타 썸네일)은 받는 상품에 썸네일이 없으면 바로 그 상품의 인스타·후루츠 썸네일이 된다.
+  if (toId !== UNSORTED_ID && toId !== TAGS_ID && uploadFiles.isWorn(name)) {
+    return photosM.moveWornPhoto(tabDir(fromId), path.basename(name), tabDir(toId));
+  }
   return uploadFiles.movePhoto(tabDir(fromId), path.basename(name), photoDir(toId));
 });
 

@@ -144,3 +144,16 @@ test("placePhoto moves numbered kinds to next number and extras by name", () => 
   assert.strictEqual(uf.placePhoto(dir, path.join(stage, "c.jpg"), "실측"), "실측 2.jpg");
   assert.ok(!fs.existsSync(path.join(stage, "a.JPG")));
 });
+
+test("isWorn matches worn photos and the insta thumbnail, including NFD names", () => {
+  for (const n of ["착용.heic", "착용 2.heic", "인스타 썸네일.jpg", "착용.jpg".normalize("NFD")]) assert.ok(uf.isWorn(n), n);
+  for (const n of ["1.jpg", "소재.heic", "후루츠 썸네일.jpg", "실측.jpg"]) assert.ok(!uf.isWorn(n), n);
+});
+
+test("renameProduct: 새 이름이 표기 사이즈로 끝나면 제목에 두 번 안 붙인다", () => {
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "uf-"));
+  fs.mkdirSync(path.join(root, "로퍼"));
+  fs.writeFileSync(path.join(root, "로퍼", "로퍼.txt"), "로퍼 uk8\n\n- Size : uk8\n");
+  uf.renameProduct(root, "로퍼", "홀스빗 로퍼 uk8");
+  assert.equal(fs.readFileSync(path.join(root, "홀스빗 로퍼 uk8", "홀스빗 로퍼 uk8.txt"), "utf-8").split("\n")[0], "홀스빗 로퍼 uk8");
+});

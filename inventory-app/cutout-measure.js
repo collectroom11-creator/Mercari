@@ -74,4 +74,13 @@ function areaScale(kind, r) {
   return Math.min(s, MAX_W / (r.x1 - r.x0), MAX_H / (r.y1 - r.y0));
 }
 
-module.exports = { analyzeAlpha, fitScale, areaScale, TARGET_AREA };
+// 디테일컷(목택·소재 라벨·로고 클로즈업 등)은 누끼를 따지 않고 사진을 줄이거나 옮기기만 해서
+// 레이어가 캔버스보다 작은 "꽉 찬 네모"로 남는다. 누끼 딴 옷은 테두리 네모 안에 빈 곳이 많다.
+// 안 투명한 부분이 테두리 네모를 거의 다 채우면 디테일컷으로 보고 크기 조정에서 뺀다.
+const DETAIL_FILL = 0.97;
+function isDetailShot(r) {
+  const box = (r.full.x1 - r.full.x0) * (r.full.y1 - r.full.y0);
+  return box > 0 && r.area / box >= DETAIL_FILL;
+}
+
+module.exports = { analyzeAlpha, fitScale, areaScale, isDetailShot, TARGET_AREA };

@@ -52,4 +52,16 @@ test("cleanMaterials merges lines of the same part into one", () => {
   const r = { materials: [{ productId: "A", lines: ["· 겉감 면 97%", "겉감 폴리우레탄 3%", "안감 폴리에스터 100%"] }, { productId: "Z", lines: ["면 100%"] }] };
   assert.deepStrictEqual(ps.cleanMaterials(r, ["A"]), [{ productId: "A", lines: ["겉감 면 97% 폴리우레탄 3%", "안감 폴리에스터 100%"] }]);
   assert.deepStrictEqual(ps.cleanMaterials({ materials: [{ productId: "A", lines: ["면 97%", "폴리우레탄 3%"] }] }, ["A"])[0].lines, ["면 97%", "폴리우레탄 3%"]);
+  assert.deepStrictEqual(ps.cleanMaterials({ materials: [{ productId: "A", lines: ["원단1 울 100%", "원단2 비스코스 65%", "원단2 나일론 35%"] }] }, ["A"])[0].lines, ["원단1 울 100%", "원단2 비스코스 65% 나일론 35%"]);
+});
+
+test("wornRecheck only fires when one product got several worn photos, and applies the second answer", () => {
+  const w = (file, productId) => ({ file, productId, kind: "worn" });
+  assert.strictEqual(ps.wornRecheck([w("a", "A"), w("b", "B")], ["A", "B", "C"]), null);
+  const first = [w("a", "A"), w("b", "A"), w("c", "B"), w("d", "A"), { file: "e", productId: "A", kind: "front" }];
+  const check = ps.wornRecheck(first, ["A", "B", "C"]);
+  assert.deepStrictEqual(check, { photos: ["a", "b", "c", "d"], assigned: ["A", "B"] });
+  const answer = [{ file: "b", productId: "C" }, { file: "c", productId: null }, { file: "d", productId: "ZZZ" }, { file: "e", productId: "B" }];
+  const out = ps.applyWornRecheck(first, answer, { photos: check.photos, validIds: ["A", "B", "C"] });
+  assert.deepStrictEqual(out.map((p) => p.productId), ["A", "C", null, "A", "A"]);
 });

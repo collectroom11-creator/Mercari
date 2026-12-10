@@ -86,7 +86,8 @@ function runClaude({ prompt, cwd, schema, model = "sonnet", timeoutMs = 10 * 60 
         return reject(new Error(`Claude 응답을 읽지 못했어요. ${err.slice(0, 200)}`));
       }
       if (res.is_error) {
-        const msg = String(res.result || "");
+        // 결과 글 없이 실패하면(턴 수 초과 등) 종류라도 보여준다.
+        const msg = String(res.result || [res.subtype, ...(res.errors || [])].filter(Boolean).join(" ") || err.trim() || "내용 없는 실패");
         if (/authenticat|log ?in|OAuth/i.test(msg)) {
           return reject(new Error(token ? "저장된 Claude 토큰이 만료됐어요. claude setup-token으로 새로 만들어주세요." : "터미널 Claude 로그인이 필요해요: 터미널에서 claude auth login"));
         }

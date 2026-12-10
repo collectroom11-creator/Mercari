@@ -12,6 +12,11 @@ function isImage(name) {
   return IMAGE_EXT.has(path.extname(name).toLowerCase()) && !name.startsWith(".");
 }
 
+// 사람이 입은 사진인지(파일 이름 규칙): `착용`, `착용 2`…, `인스타 썸네일`.
+function isWorn(name) {
+  return /^(착용|인스타 썸네일)( \d+)?$/.test(path.parse(name).name.normalize("NFC"));
+}
+
 function numberOf(name) {
   const m = /^(\d+)\.[^.]+$/.exec(name);
   return m ? Number(m[1]) : null;
@@ -92,7 +97,8 @@ function applyListingEdits(text, { size, defects, materials }) {
 // 신발은 착용 정보(178cm / 63kg) 줄이 없다.
 function buildListing({ productName, size, materials, defects, price, isShoes }) {
   const label = (size || "").split(" (")[0].trim();
-  const lines = [label ? `${productName} ${label}` : productName, ""];
+  // 제품명이 이미 표기 사이즈로 끝나면("…데님팬츠 2") 두 번 붙이지 않는다.
+  const lines = [label && !productName.endsWith(` ${label}`) ? `${productName} ${label}` : productName, ""];
   const mats = (materials || []).map((m) => m.trim()).filter(Boolean);
   if (mats.length) lines.push(...mats.map((m) => `· ${m}`), "");
   const defs = (defects || []).map((d) => d.trim()).filter(Boolean);
@@ -133,7 +139,9 @@ function renameProduct(root, oldName, newName) {
     const text = fs.readFileSync(newTxt, "utf-8");
     const [first, ...rest] = text.split("\n");
     if (first.startsWith(oldName)) {
-      fs.writeFileSync(newTxt, [newName + first.slice(oldName.length), ...rest].join("\n"));
+      // 뒤에 붙은 표기 사이즈가 새 제품명에 이미 들어 있으면 두 번 쓰지 않는다("… uk8 uk8" 방지).
+      const tail = first.slice(oldName.length);
+      fs.writeFileSync(newTxt, [tail.trim() && newName.endsWith(tail.trimEnd()) ? newName : newName + tail, ...rest].join("\n"));
     }
   }
 }
@@ -223,6 +231,7 @@ module.exports = {
   finishProduct,
   placePhoto,
   isImage,
+  isWorn,
   compactNumbers,
   buildListing,
   txtPath,

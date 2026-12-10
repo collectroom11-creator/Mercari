@@ -28,6 +28,26 @@ test("guessSize: 목록에 그대로 있을 때만, 신발은 추천 mm", () => 
   assert.equal(t.guessSize("30 (허리 40)", t.SIZES.bottoms), "30");
 });
 
+test("표기에 괄호가 있어도 실측 괄호를 읽는다", () => {
+  const line = "2 (31추천) (허리 40 / 허벅지 28 / 총장 104.5)";
+  const p = t.parseSizeLine(line);
+  assert.equal(p.label, "2 (31추천)");
+  assert.equal(Object.fromEntries(p.parts)["허리"], "40");
+  assert.equal(t.buildSizeLine(p.label, p.parts, p.rest), line);
+  assert.equal(t.measurementsFromSize(line, ["허리 단면"])["허리 단면"], "40");
+  assert.equal(t.autoSize("하의", "데님팬츠", line), "31");
+});
+
+test("autoSize: 바지는 허리 실측, 안 쟀으면 빈칸, 나머지는 표기", () => {
+  assert.equal(t.autoSize("하의", "데님팬츠", "2 (허리 40 / 밑위 22)"), "31");
+  assert.equal(t.autoSize("하의", "데님팬츠", "S (허리 39.5)"), "31");
+  assert.equal(t.autoSize("하의", "슬랙스", "(허리 41 / 총장 105)"), "32");
+  assert.equal(t.autoSize("하의", "데님팬츠", "30"), "");
+  assert.equal(t.autoSize("하의", "기타(하의)", "M (허리 38)"), "30");
+  assert.equal(t.autoSize("상의", "니트", "M (어깨 46)"), "M");
+  assert.equal(t.autoSize("신발", "부츠", "26cm (255 추천)"), "255");
+});
+
 test("brandCandidates: 폴더 이름 앞 영문 단어, 긴 것부터", () => {
   assert.deepEqual(t.brandCandidates("[테스트] PRADA SPORT 투웨이 코튼 자켓"), ["PRADA SPORT", "PRADA"]);
   assert.deepEqual(t.brandCandidates("90s GIORGIO ARMANI 도킹 자켓"), ["GIORGIO ARMANI", "GIORGIO"]);

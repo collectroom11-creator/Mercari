@@ -11,6 +11,7 @@ let state = { tabs: [], freeFolders: [], unsorted: [], tags: [], job: null };
 const TAGS = "tags";
 const UNSORTED = "unsorted";
 let dismissedJobAt = null;
+const JOB_MAX = 80; // 알림은 이 글자수까지만 보이고 나머지는 더보기로
 let namesRequested = false;
 let activeId = null;
 const checked = new Set();
@@ -95,10 +96,17 @@ function renderJob() {
     return;
   }
   box.hidden = false;
-  box.className = "job" + (j.running ? "" : j.error || /^못 올림|· 못 올림/.test(j.message || "") ? " err" : " ok");
+  box.className = "job" + (j.running ? "" : j.error || /못 올림|못 읽었|실패|없어요/.test(j.message || "") ? " err" : " ok");
   box.innerHTML = "";
   if (j.running) box.appendChild(el("span", "spin"));
-  box.appendChild(el("span", "", j.running ? j.message : j.error || j.message));
+  const text = String((j.running ? j.message : j.error || j.message) || "");
+  const long = text.length > JOB_MAX;
+  box.appendChild(el("span", "msg", long ? text.slice(0, JOB_MAX).trimEnd() + "…" : text));
+  if (long && !j.running) {
+    const more = el("button", "more", "더보기");
+    more.addEventListener("click", () => showJobText(text, box.classList.contains("err")));
+    box.appendChild(more);
+  }
   if (j.running && j.cancellable) {
     const stop = el("button", "stop", "중지");
     stop.addEventListener("click", () => {
@@ -115,6 +123,14 @@ function renderJob() {
     });
     box.appendChild(x);
   }
+}
+
+// 알림 전체 내용을 창으로 띄운다(더보기).
+function showJobText(text, isErr) {
+  const dlg = document.getElementById("jobDialog");
+  dlg.querySelector(".jd-title").textContent = isErr ? "오류 내용" : "작업 결과";
+  dlg.querySelector(".jd-body").textContent = text.replace(/ ; /g, "\n").replace(/ 오류: /, "\n\n오류:\n");
+  dlg.showModal();
 }
 
 function el(tag, cls, text) {
@@ -170,6 +186,7 @@ function renderTabs() {
     if (!t.fruitsUploadedAt && t.fruitsError && !t.fruitsError.preview) sub.appendChild(el("span", "err-mark", t.fruitsError.code));
     if (!t.instaUploadedAt && t.instaError && !t.instaError.preview) sub.appendChild(el("span", "err-mark", t.instaError.code));
     else if (!t.fruitsUploadedAt && t.folder && t.fruits && t.fruits.missing.length) sub.appendChild(el("span", "need-mark", t.fruits.missing.join("·") + " 필요"));
+    for (const kind of Object.keys(t.taskErrors || {})) sub.appendChild(el("span", "err-mark", kind.replace(" 읽기", "") + " 실패"));
     text.appendChild(sub);
     row.append(pic, text);
     row.addEventListener("click", () => {
@@ -303,13 +320,20 @@ function openDropPanel(tagName) {
   const list = el("div", "dp-list");
   dropPanel.appendChild(list);
   const tabs = state.tabs.filter((x) => x.folder);
-  // 칸 크기는 그대로 두고, 창 높이에 다 안 들어가면 옆으로 줄을 늘린다.
-  const perCol = Math.max(1, Math.floor((window.innerHeight - 90) / 74));
-  const cols = Math.ceil(tabs.length / perCol);
-  list.style.gridTemplateColumns = `repeat(${cols}, 316px)`;
+  // 창 높이에 다 안 들어가면 옆으로 줄을 늘리되, 창 오른쪽 밖으로는 나가지 않게 칸 폭을 줄인다.
+  // 그래도 모자라면 칸 높이까지 줄여서 모든 제품이 스크롤 없이 보이게 한다.
+  const availW = window.innerWidth - dropPanel.offsetLeft - 24;
+  const availH = window.innerHeight - dropPanel.offsetTop - 56;
+  const maxCols = Math.max(1, Math.floor((availW + 8) / 188));
+  const cols = Math.min(maxCols, Math.ceil(tabs.length / Math.max(1, Math.floor(availH / 70))) || 1);
+  const rows = Math.ceil(tabs.length / cols) || 1;
+  const colW = Math.min(316, Math.floor((availW + 8) / cols) - 8);
+  const itemH = Math.max(30, Math.min(64, Math.floor(availH / rows) - 6));
+  list.style.gridTemplateColumns = `repeat(${cols}, ${colW}px)`;
   list.style.gridAutoFlow = "column";
-  list.style.gridTemplateRows = `repeat(${Math.min(perCol, tabs.length)}, auto)`;
-  dropPanel.style.width = `${cols * 324 + 16}px`;
+  list.style.gridTemplateRows = `repeat(${rows}, auto)`;
+  list.style.setProperty("--dp-h", `${itemH}px`);
+  dropPanel.style.width = `${cols * (colW + 8) + 16}px`;
   for (const t of tabs) {
     const it = el("div", "dp-item");
     const img = el("img");
@@ -325,7 +349,7 @@ function openDropPanel(tagName) {
       e.preventDefault();
       closeDropPanel();
       const r = await run(() => filesApi.move(TAGS, tagName, t.id));
-      if (r) toast(r.reading ? `${t.folder}에 넣었어요. 소재 읽는 중…` : "넣었어요. 다른 작업이 끝나면 탭에서 '태그에서 소재 읽기'를 눌러주세요.");
+      if (r) toast(r.reading === "queued" ? `${t.folder}에 넣었어요. 앞 작업이 끝나면 소재를 읽어요.` : r.reading ? `${t.folder}에 넣었어요. 소재 읽는 중…` : "넣었어요. 탭에서 '태그에서 소재 읽기'를 눌러주세요.");
       reload();
     });
     list.appendChild(it);
@@ -409,6 +433,7 @@ function photoTile(t, name, badge, { reorderable }) {
   const ph = el("div", "ph");
   ph.draggable = true;
   ph.title = name;
+  ph.dataset.name = name;
   const img = el("img");
   ph.appendChild(img);
   if (badge) ph.appendChild(el("span", "badge", badge));
@@ -487,7 +512,10 @@ function section(hint, title) {
 function renderDetail() {
   // 같은 상품을 다시 그릴 때(칩 누름·입력 저장 등)는 오른쪽 정보 칸 스크롤 위치를 그대로 둔다
   const prevInfo = detailEl.querySelector(".pinfo");
-  const keepScroll = prevInfo && detailEl.dataset.tabId === String(activeId) ? prevInfo.scrollTop : 0;
+  const same = detailEl.dataset.tabId === String(activeId);
+  const keepScroll = prevInfo && same ? prevInfo.scrollTop : 0;
+  const prevStrip = detailEl.querySelector(".pstrip");
+  const keepStrip = prevStrip && same ? prevStrip.scrollTop : 0;
   detailEl.innerHTML = "";
   detailEl.dataset.tabId = String(activeId);
   detailEl.classList.remove("flow");
@@ -506,7 +534,12 @@ function renderDetail() {
   // 사진이 하나도 없으면 왼쪽 세로 썸네일 줄을 아예 빼고 큰 사진 칸을 넓게 쓴다
   if (allPhotos(t).length) pv.appendChild(photoStrip(t));
   else pv.classList.add("no-strip");
-  pv.appendChild(photoViewer(t));
+  const viewer = photoViewer(t);
+  pv.appendChild(viewer);
+  // 아래 실착·실측 놓기 칸과 도구 줄은 왼쪽 썸네일 줄 밑까지 가로로 펼친다(썸네일 줄 아래 빈 여백 없이)
+  const foot = el("div", "vfoot");
+  viewer.querySelectorAll(":scope > .vbar, :scope > .plinks").forEach((n) => foot.appendChild(n));
+  pv.appendChild(foot);
   const info = el("div", "pinfo");
   info.appendChild(headPart(t));
   const problems = problemPart(t);
@@ -515,6 +548,8 @@ function renderDetail() {
   pv.appendChild(info);
   detailEl.appendChild(pv);
   if (keepScroll) info.scrollTop = keepScroll;
+  const strip = detailEl.querySelector(".pstrip");
+  if (strip && keepStrip) strip.scrollTop = keepStrip;
 }
 
 // 상품별로 지금 크게 보고 있는 사진 이름
@@ -527,7 +562,31 @@ function currentBig(t) {
 }
 function showBig(t, name) {
   bigPhoto.set(t.id, name);
-  renderDetail();
+  // 큰 사진 한 장만 바로 바꾸고, 왼쪽 썸네일 표시를 옮긴다(화면을 다시 그리지 않음)
+  const img = detailEl.querySelector(".photos img.big");
+  if (!img) return renderDetail();
+  loadBig(t, img, name);
+  detailEl.querySelectorAll(".pstrip .ph").forEach((ph) => {
+    const on = ph.dataset.name === name;
+    ph.classList.toggle("on", on);
+    if (on) ph.scrollIntoView({ block: "nearest" });
+  });
+}
+const BIG_H = 1400;
+function loadBig(t, img, name) {
+  img.dataset.name = name;
+  return filesApi
+    .thumb(t.id, name, BIG_H)
+    // 빠르게 여러 장을 누르면 마지막에 누른 사진만 보여준다
+    .then((src) => img.dataset.name === name && (img.src = src))
+    .catch(() => {});
+}
+// 나머지 큰 사진도 미리 만들어 둬서 누르는 즉시 바뀌게 한다. 다른 상품으로 넘어가면 멈춘다.
+async function warmBig(t) {
+  for (const n of allPhotos(t)) {
+    if (activeId !== t.id) return;
+    await filesApi.thumb(t.id, n, BIG_H).catch(() => {});
+  }
 }
 
 // 오른쪽 위: 상태 태그 + 제품명(=폴더 이름) + 메루카리 제목 + 올리기·설명 글·넘기기
@@ -626,9 +685,23 @@ function headPart(t) {
 function problemPart(t) {
   const bad = selfcheck ? [["후루츠", selfcheck.fruits], ["인스타", selfcheck.insta]].filter(([, r]) => r && !r.ok) : [];
   const fails = [["후루츠", t.fruitsUploadedAt, t.fruitsError], ["인스타", t.instaUploadedAt, t.instaError]].filter(([, at, e]) => !at && e && !e.preview);
-  if (!bad.length && !fails.length) return null;
+  const taskFails = Object.entries(t.taskErrors || {});
+  if (!bad.length && !fails.length && !taskFails.length) return null;
   const wrap = el("div", "sec");
   for (const [name, , e] of fails) wrap.appendChild(errorBox(e, name));
+  // 업로드 말고 다른 작업(소재·실측 읽기) 실패: 이유 + 시각, 닫기로 지운다
+  for (const [kind, e] of taskFails) {
+    const box = el("div", "ferr");
+    const head = el("div", "ferr-head");
+    head.appendChild(el("b", "", `${kind} 실패`));
+    const x = el("button", "ferr-x", "닫기");
+    x.addEventListener("click", () => run(() => filesApi.clearTaskError(t.id, kind)).then(reload));
+    head.appendChild(x);
+    box.appendChild(head);
+    box.appendChild(el("div", "", e.message));
+    box.appendChild(el("div", "ferr-at", new Date(e.at).toLocaleString("ko-KR")));
+    wrap.appendChild(box);
+  }
   for (const [name, r] of bad) {
     const box = errorBox({ ...r, at: selfcheck.at, preview: false }, name);
     box.firstChild.textContent = `자가 점검: ${name} 화면에서 막힘 · ${r.code} (${r.step}) - 진짜 올리기 전에 고쳐야 해요`;
@@ -649,7 +722,7 @@ function photoStrip(t) {
     strip.appendChild(tile);
     return tile;
   };
-  t.photos.thumbs.forEach((n) => add(n, n.replace(/\.[^.]+$/, "").replace(/ 썸네일$/, ""), false));
+  t.photos.thumbs.forEach((n) => add(n, n.normalize("NFC").replace(/\.[^.]+$/, "").replace(/ 썸네일$/, ""), false));
   t.photos.numbered.forEach((n, i) => {
     const tile = add(n, String(i + 1), true);
     tile.addEventListener("dragover", (e) => {
@@ -675,13 +748,12 @@ function photoStrip(t) {
   return strip;
 }
 
-// 가운데 큰 사진: ‹ › 로 넘기기, 두 번 클릭하면 미리보기로 크게. 파인더 사진을 놓으면 다음 번호로 추가.
+// 가운데 큰 사진 한 장: 왼쪽 썸네일을 누르면 바로 바뀌고, 두 번 클릭하면 미리보기로 크게. 파인더 사진을 놓으면 다음 번호로 추가.
 function photoViewer(t) {
   const v = el("div", "viewer");
   const crumb = el("div", "vcrumb");
   const big = currentBig(t);
   crumb.append(el("span", "u", "업로드 파일"), el("i", "", "›"), el("span", t.folder ? "u" : "", t.folder || "제품명 없음"));
-  if (big) crumb.append(el("i", "", "›"), el("span", "", big));
   if (t.folderExists) crumb.firstChild.addEventListener("click", () => filesApi.openFolder(t.id));
   v.appendChild(crumb);
 
@@ -691,22 +763,12 @@ function photoViewer(t) {
     v.appendChild(photos);
     return v;
   }
-  const list = allPhotos(t);
   if (big) {
     const img = el("img", "big");
-    filesApi.thumb(t.id, big, 1400).then((src) => (img.src = src)).catch(() => {});
     img.title = "두 번 클릭하면 크게 보기";
-    img.addEventListener("dblclick", () => filesApi.openPhoto(t.id, big));
+    img.addEventListener("dblclick", () => filesApi.openPhoto(t.id, img.dataset.name));
     photos.appendChild(img);
-    const i = list.indexOf(big);
-    if (list.length > 1) {
-      const l = el("button", "arr l", "‹");
-      l.addEventListener("click", () => showBig(t, list[(i - 1 + list.length) % list.length]));
-      const r = el("button", "arr r", "›");
-      r.addEventListener("click", () => showBig(t, list[(i + 1) % list.length]));
-      photos.append(l, r);
-    }
-    photos.appendChild(el("span", "count", `${i + 1} / ${list.length}`));
+    loadBig(t, img, big).then(() => warmBig(t));
   } else {
     const empty = el("div", "empty-photos");
     empty.appendChild(el("b", "", "사진 없음"));
@@ -743,18 +805,21 @@ function photoViewer(t) {
   // 아래: 이 상품 전용 놓기 칸 + 사진 도구
   const bar = el("div", "vbar");
   bar.appendChild(
-    miniDrop("실착 사진", "인스타 썸네일 + 후루츠 썸네일(1:1)을 바로 만들어요", async (paths) => {
+    miniDrop("실착 사진", "인스타·후루츠(1:1) 썸네일을 바로 만들어요", async (paths) => {
       const has = t.photos.thumbs.length > 0;
       const replace = has && confirm("이미 썸네일이 있어요. 새 실착 사진으로 바꿀까요?\n(취소하면 착용 사진으로만 추가해요)");
       const r = await run(() => filesApi.addWorn(t.id, paths, replace));
       if (r) toast(r.includes("인스타 썸네일.jpg") ? "썸네일을 만들었어요." : "착용 사진으로 추가했어요.");
     })
   );
-  bar.appendChild(
-    miniDrop("실측 사진", "Claude가 이 사진만 보고 실측 칸을 채워요", async (paths) => {
-      if (await run(() => filesApi.addMeasure(t.id, paths))) toast("실측 읽는 중…");
-    })
-  );
+  // 신발은 잴 칸이 없어서 실측 사진을 받지 않는다
+  if (!isShoes(t)) {
+    bar.appendChild(
+      miniDrop("실측 사진", "Claude가 이 사진만 보고 실측 칸을 채워요", async (paths) => {
+        if (await run(() => filesApi.addMeasure(t.id, paths))) toast("실측 읽는 중…");
+      })
+    );
+  }
   v.appendChild(bar);
   const tools = el("div", "plinks");
   const openBtn = el("button", "", "폴더 열기");
@@ -774,6 +839,10 @@ function photoViewer(t) {
   tools.appendChild(el("span", "drop-hint", "썸네일을 끌어 순서 변경 · 왼쪽 목록에 놓으면 그 상품으로 이동"));
   v.appendChild(tools);
   return v;
+}
+
+function isShoes(t) {
+  return !!t.fruits && t.fruits.category === "신발";
 }
 
 // 상품 정보: 후루츠 고르는 칸 + 설명 글(txt)에 들어가는 실측·소재·하자를 한 폼으로.
@@ -840,7 +909,7 @@ function infoPart(t) {
     row("카테고리", chips(f.category, Object.keys(cats), "category"), need("카테고리")),
     row("서브", chips(f.subCategory, subs, "subCategory", "카테고리를 먼저 골라요"), need("서브카테고리")),
     row("사이즈", chips(f.size, sizes, "size", "서브카테고리를 먼저 골라요", { guess: f.sizeGuess }), need("사이즈")),
-    row("실측", measureBox(t, flash), false, t.sizeForm && !t.sizeForm.free ? "meas" : ""),
+    row(isShoes(t) ? "사이즈 표기" : "실측", measureBox(t, flash), false, t.sizeForm && !t.sizeForm.free ? "meas" : ""),
     row("소재", listBox(t, "materials", "예: 면 100%", /^·\s*/, flash)),
     row("하자", listBox(t, "defects", "예: 좌측 소매 이염 (마지막 사진 참조)", /^※\s*/, flash))
   );
