@@ -14,12 +14,13 @@ async function fetchMercariItem(mercariUrl) {
         const priceEl = document.querySelector('[data-testid="price"]')
           || document.querySelector('[data-testid="product-price"]')
           || document.querySelector('[data-testid="converted-currency-section"]');
-        const main = document.querySelector('main');
         return {
           // 판매자가 지운 상품은 "削除されています" 또는 "ページが見つかりませんでした" 화면이 뜬다(실제 페이지 확인함).
           deleted: /該当する商品は削除されています|ページが見つかりませんでした/.test(document.body?.innerText || ''),
           title: document.querySelector('h1')?.innerText?.trim() || null,
-          priceText: priceEl?.innerText || main?.innerText || '',
+          // 가격 칸이 아직 안 떴으면 비워 두고 다시 읽는다. 본문 전체에서 찾으면 설명글의
+          // "〜¥4,999：500円引" 같은 숫자를 가격으로 잘못 읽어 가짜 할인 알림이 반복된다.
+          priceText: priceEl?.innerText || '',
           imageUrl: document.querySelector('meta[property="og:image"]')?.content || null,
           // 판매자가 고른 브랜드 태그(商品の情報 > ブランド). 링크가 /search?brand_id=… 이다(실제 페이지 확인함). 없으면 "".
           brand: document.querySelector('a[href^="/search?brand_id="]')?.innerText?.trim() || '',
