@@ -80761,8 +80761,8 @@
                 },
                 {
                     "id": 5372,
-                    "name": "CORE JEWELS",
-                    "sub_name": "CORE JEWELS"
+                    "name": "COREJEWELS ／ CORE JEWELS",
+                    "sub_name": "COREJEWELS ／ CORE JEWELS"
                 },
                 {
                     "id": 29228,
@@ -186185,6 +186185,11 @@
                     "sub_name": "fipper"
                 },
                 {
+                    "id": 57986,
+                    "name": "FIDES",
+                    "sub_name": "FIDES"
+                },
+                {
                     "id": 44042,
                     "name": "PHYTOTICS",
                     "sub_name": "PHYTOTICS"
@@ -202425,6 +202430,11 @@
                     "sub_name": "Hermle"
                 },
                 {
+                    "id": 57988,
+                    "name": "HELLRAZOR",
+                    "sub_name": "HELLRAZOR"
+                },
+                {
                     "id": 46737,
                     "name": "HEREIAM",
                     "sub_name": "HEREIAM"
@@ -207343,6 +207353,11 @@
                     "id": 47053,
                     "name": "HOKUORU",
                     "sub_name": "HOKUORU"
+                },
+                {
+                    "id": 57985,
+                    "name": "北枝園",
+                    "sub_name": "HOKUSHIEN"
                 },
                 {
                     "id": 47055,
@@ -212388,6 +212403,11 @@
                     "id": 47490,
                     "name": "PAULOWNIA",
                     "sub_name": "PAULOWNIA"
+                },
+                {
+                    "id": 57987,
+                    "name": "poláura",
+                    "sub_name": "polaura"
                 },
                 {
                     "id": 1141,
@@ -263234,6 +263254,6 @@
     ],
     "meta": {
         "is_last": true,
-        "requested": 1797796987
+        "requested": 1797960953
     }
 }
