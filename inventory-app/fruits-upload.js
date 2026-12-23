@@ -129,8 +129,11 @@ window.__ff = {
       if (items.length) break;
     }
     const names = items.map((e) => e.innerText.trim().replace(/\\s+/g, " "));
-    // 결과는 "Prada 프라다"처럼 영문 + 한글. 영문 이름 전체나 한글 이름이 정확히 같은 것만 고른다.
-    const idx = names.findIndex((n) => {
+    // 결과는 영문 이름 줄 + 한글 이름 줄. 어느 한 줄이나, 영문·한글만 모은 이름이 정확히 같은 것만 고른다.
+    // 한글 이름에도 숫자가 들어가는 브랜드(5351 Pour Les Hommes / 5351 뿌르 레 옴므)는 줄로 봐야 맞는다.
+    const linesOf = (e) => e.innerText.split("\\n").map((s) => s.trim().replace(/\\s+/g, " ").toLowerCase());
+    const idx = names.findIndex((n, i) => {
+      if (linesOf(items[i]).includes(want)) return true;
       const parts = n.split(" ");
       const ko = parts.filter((p) => /[가-힣]/.test(p)).join(" ").toLowerCase();
       const en = parts.filter((p) => !/[가-힣]/.test(p)).join(" ").toLowerCase();
