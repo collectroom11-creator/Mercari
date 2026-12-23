@@ -223,6 +223,10 @@
     {
       "name": "alfredoBANNISTER",
       "priceMax": 30000
+    },
+    {
+      "name": "Buffalo Bobs",
+      "priceMax": 30000
     }
   ],
   "excludeKeywords": [
