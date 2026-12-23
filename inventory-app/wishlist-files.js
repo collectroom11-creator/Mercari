@@ -73,6 +73,18 @@ function appendDrop(file, { id, title, oldPrice, newPrice, imageUrl }) {
   writeJson(file, drops);
 }
 
+// 앱에 띄울 가격 인하 알림: 상품마다 가장 최근 기록 하나만, 최신순으로.
+// 최근 기록을 이미 보거나 지웠으면 그 전 기록이 다시 올라오지 않게 상품째 뺀다.
+function latestDrops(drops, ackedIds = []) {
+  const acked = new Set(ackedIds);
+  const latest = new Map();
+  for (const d of drops) {
+    const prev = latest.get(d.id);
+    if (!prev || d.at >= prev.at) latest.set(d.id, d);
+  }
+  return [...latest.values()].filter((d) => !acked.has(d.dropId)).sort((a, b) => b.at.localeCompare(a.at));
+}
+
 // kenzList가 null이면(켄즈포스트 로그아웃) 기존 목록을 그대로 쓴다. 켄즈 목록이 있으면
 // 거기서 빠진 상품은 감시를 멈추되, 직접 추가한 상품은 남긴다.
 function mergeWishlist(stateItems, kenzList, manualIds, hiddenIds = []) {
@@ -111,4 +123,4 @@ function expireSoldItems(items, now = Date.now()) {
 
 module.exports = {
   expireSoldItems,
-  mercariItemUrl, parseWishlistLink, loadManual, addManual, removeManual, appendDrop, loadDrops, mergeWishlist, loadHidden, hideItem };
+  mercariItemUrl, parseWishlistLink, loadManual, addManual, removeManual, appendDrop, loadDrops, latestDrops, mergeWishlist, loadHidden, hideItem };

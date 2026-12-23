@@ -292,6 +292,7 @@ select { appearance: none; padding-right: 26px; background-image: url("data:imag
 .alerts-section-title:first-child { margin-top: 0; }
 .alert-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--separator); }
 .alert-row:last-child { border-bottom: 0; }
+.alert-photo { flex: 0 0 48px; height: 48px; border-radius: 6px; background: var(--fill) center / cover no-repeat; }
 .alert-main { flex: 1; min-width: 0; }
 .alert-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alert-sub { font-size: 12px; color: var(--secondary); font-variant-numeric: tabular-nums; }
@@ -364,7 +365,7 @@ select { appearance: none; padding-right: 26px; background-image: url("data:imag
 
 /* ---- 찜 목록: 사진 격자 ---- */
 .wish-add { margin-bottom: 14px; }
-.wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px 12px; }
+.wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(132px, calc((100% - 48px) / 5)), 1fr)); gap: 14px 12px; }
 .wtile { cursor: pointer; min-width: 0; }
 .wphoto { position: relative; aspect-ratio: 1; border-radius: 12px; background: var(--fill) center / cover no-repeat; }
 .wtile:hover .wphoto { box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -425,7 +426,7 @@ select { appearance: none; padding-right: 26px; background-image: url("data:imag
 .sprice .unit { margin-left: 0; }
 #sSort { flex-shrink: 0; }
 .smeta { font-size: 12px; color: var(--secondary); margin: 4px 0 10px; flex-shrink: 0; }
-.sgrid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); grid-auto-rows: max-content; gap: 14px 12px; align-content: start; }
+.sgrid { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(132px, calc((100% - 48px) / 5)), 1fr)); grid-auto-rows: max-content; gap: 14px 12px; align-content: start; }
 .sgrid::-webkit-scrollbar { display: none; }
 /* 사진 오른쪽 위 하트: 마우스를 올리면 보이고, 찜에 넣으면 빨갛게 남는다 */
 .swish { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; padding: 0; background: rgba(0, 0, 0, 0.5); color: #fff; opacity: 0; transition: opacity 0.12s ease; cursor: default; }

@@ -7,7 +7,7 @@ const { loadSettings } = require("../settings");
 const { computeShopStats, computeMonthlySales } = require("../stats");
 const { computeAgeAlerts } = require("../age-alerts");
 const { ledgerGet, ledgerSet, importLedgerBackup, exportLedgerBackup } = require("../ledger-store");
-const { parseWishlistLink, loadManual, addManual, removeManual, loadDrops, loadHidden, hideItem } = require("../wishlist-files");
+const { parseWishlistLink, loadManual, addManual, removeManual, loadDrops, latestDrops, loadHidden, hideItem } = require("../wishlist-files");
 const { loadBrandNames, matchBrand, validateFilters } = require("../filters");
 const { computeBrandMix } = require("../brands");
 const { createSigner, searchMercari, applyAlertExclusions, loadFacets, searchBrands, menCategoryTree } = require("../mercari-search");
@@ -57,10 +57,9 @@ ipcMain.handle("get-monthly-sales", () => computeMonthlySales(listItems(mainM.DB
 
 ipcMain.handle("get-alerts", () => {
   const state = loadAlertsState();
-  const acked = new Set(state.ackedDrops);
   const alerts = {
     ages: computeAgeAlerts(listItems(mainM.DB_FILE), state.seenAges),
-    drops: loadDrops(WISHLIST_DROPS_FILE).filter((d) => !acked.has(d.dropId)).reverse(),
+    drops: latestDrops(loadDrops(WISHLIST_DROPS_FILE), state.ackedDrops),
   };
   signalAlerts(alerts, state);
   return alerts;

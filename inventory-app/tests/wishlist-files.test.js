@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {
-  parseWishlistLink, mercariItemUrl, loadManual, addManual, removeManual, appendDrop, loadDrops, mergeWishlist, loadHidden, hideItem,
+  parseWishlistLink, mercariItemUrl, loadManual, addManual, removeManual, appendDrop, loadDrops, latestDrops, mergeWishlist, loadHidden, hideItem,
 } = require("../wishlist-files");
 
 const tmp = (name) => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wish-")), name);
@@ -88,6 +88,21 @@ test("appendDrop/loadDrops: 기록이 쌓이고 at과 dropId가 붙는다", () =
   assert.equal(drops[0].newPrice, 11000);
   assert.ok(drops[0].at);
   assert.equal(drops[0].dropId, `m1@${drops[0].at}`);
+});
+
+test("latestDrops: 같은 상품은 최신 하나만, 최신순으로", () => {
+  const d = (id, at, newPrice) => ({ dropId: `${id}@${at}`, id, at, newPrice });
+  const drops = [d("m1", "2026-12-01", 900), d("m2", "2026-12-02", 500), d("m1", "2026-12-03", 800)];
+  assert.deepEqual(latestDrops(drops).map((x) => [x.id, x.newPrice]), [["m1", 800], ["m2", 500]]);
+});
+
+test("latestDrops: 최신 알림을 지우면 예전 알림이 되살아나지 않고, 더 내리면 다시 뜬다", () => {
+  const d = (id, at) => ({ dropId: `${id}@${at}`, id, at });
+  const drops = [d("m1", "2026-12-01"), d("m1", "2026-12-03")];
+  assert.deepEqual(latestDrops(drops, ["m1@2026-12-03"]), []);
+  assert.equal(latestDrops(drops, ["m1@2026-12-01"]).length, 1);
+  drops.push(d("m1", "2026-12-05"));
+  assert.deepEqual(latestDrops(drops, ["m1@2026-12-03"]).map((x) => x.at), ["2026-12-05"]);
 });
 
 test("parseWishlistLink: /item/ 주소로 온 Shops 상품도 id를 읽는다", () => {

@@ -247,7 +247,7 @@ window.addEventListener("message", (e) => {
 
 // ---- 알림 팝업 (업로드 며칠째 + 찜 가격 인하) ----
 // 업로드 며칠째 알림: 알림창을 열었다 닫으면 사라진다(다음 단계가 되면 다시 뜸).
-// 찜 가격 인하 알림: '보기'를 누르면 사라진다.
+// 찜 가격 인하 알림: 상품마다 최신 것 하나만. '보기'나 ✕를 누르면 사라진다.
 const alertsBtn = document.getElementById("alertsBtn");
 const alertsPopup = document.getElementById("alertsPopup");
 const alertsBadge = document.getElementById("alertsBadge");
@@ -288,11 +288,13 @@ async function refreshAlerts() {
   const dropRows = drops.length
     ? drops.map((d) => `
         <div class="alert-row">
+          <div class="alert-photo" style="background-image:url('${escapeHtml(d.imageUrl || mercariPhoto(d.id))}')"></div>
           <div class="alert-main">
             <div class="alert-title">${escapeHtml(d.title)}</div>
             <div class="alert-sub">${yen(d.oldPrice)} → <b class="negative">${yen(d.newPrice)}</b></div>
           </div>
           <button class="alert-action" data-open="${d.id}" data-ack="${escapeHtml(d.dropId)}">보기</button>
+          <button class="alert-close" data-ack="${escapeHtml(d.dropId)}" title="알림 지우기" aria-label="알림 지우기">✕</button>
         </div>`).join("")
     : `<div class="alerts-empty">가격이 내려간 찜 상품이 없어요</div>`;
   alertsPopup.innerHTML = `
@@ -326,8 +328,8 @@ document.addEventListener("click", (e) => {
 alertsPopup.addEventListener("click", async (e) => {
   e.stopPropagation();
   const b = e.target.closest("button");
-  if (!b || !b.dataset.open) return;
-  window.api.openExternal(kenzLink(b.dataset.open));
+  if (!b || !b.dataset.ack) return;
+  if (b.dataset.open) window.api.openExternal(kenzLink(b.dataset.open));
   await window.api.ackDrop(b.dataset.ack);
   refreshAlerts();
 });
